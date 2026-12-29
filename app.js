@@ -12,12 +12,12 @@ const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 25
 
 const map = createMap(canvas), cam = { x: 0, y: 0 }, DRAW = 1.1;                   // DRAW: seconds the finished route takes to appear
 let g = null, cityId = null, start = 0, goal = 0, race = false, speed = [.5, 1, 2, 4].includes(kept.speed) ? kept.speed : 1;
-let clock = 0, playing = false, finish = 1, scale = .05, px = 1, dirty = true, drag = null, best = 1, hidden = false, sound = null, loud = kept.loud !== false;   // hidden: an end is being moved, so nothing of the search shows
+let clock = 0, playing = false, finish = 1, scale = .05, px = 1, dirty = true, drag = null, best = null, hidden = false, sound = null, loud = kept.loud !== false;   // hidden: an end is being moved, so nothing of the search shows
 
 // ---------- the one or two maps, each with its own algorithm ----------
 const views = ["dijkstra", "astar"].map((d, i) => {
   const el = document.createElement("section"); el.className = "view";
-  el.innerHTML = `<header><select aria-label="Algorithm"></select><p class="stats">${["length", "ratio", "time", "queue", "route", "checked"].map((k) => `<span class="${k}"></span>`).join("")}</p></header><div class="area"><button class="pin" aria-label="Start. Drag it, or use the arrow keys"><i></i></button><button class="pin goal" aria-label="Goal. Drag it, or use the arrow keys"><i></i></button></div>`;
+  el.innerHTML = `<header><select aria-label="Algorithm"></select><p class="stats">${Object.entries({ length: "Length of the route", ratio: "Compared with the true shortest route", time: "Time the search took in this browser", queue: "The most junctions waiting to be explored at once, a measure of memory", route: "Junctions along the route", efficient: "Junctions on the shortest route, as a share of the junctions explored. 100% would be exploring nothing but the route", checked: "Junctions the search explored to find the route" }).map(([k, t]) => `<span class="${k}" title="${t}">${k === "checked" ? "<b></b><em> junctions</em> explored" : ""}</span>`).join("")}</p></header><div class="area"><button class="pin" aria-label="Start. Drag it, or use the arrow keys"><i></i></button><button class="pin goal" aria-label="Goal. Drag it, or use the arrow keys"><i></i></button></div>`;
   const v = { i, el, alg: find(kept.algs?.[i], d), pick: el.querySelector("select"), stats: Object.fromEntries([...el.querySelectorAll(".stats span")].map((s) => [s.className, s])), area: el.querySelector(".area"), pins: [...el.querySelectorAll(".pin")], box: { x: 0, y: 0, w: 1, h: 1 }, ripples: [], result: null, time: 1, rate: 1, found: false };
   for (const a of ALGORITHMS) v.pick.add(new Option(a.name, a.id)); v.pick.value = v.alg.id;
   v.pick.onchange = () => { v.alg = find(v.pick.value); keep(); show(true); }; hands(v); return v;
@@ -30,7 +30,7 @@ function solve(v, timed) { let r = run(g, v.alg, start, goal); if (timed) for (l
 function show(play) {
   if (!g) return; const on = shown(); for (const v of on) v.result = solve(v, play);
   // Alone, a small search is slowed down enough to follow. In a race both check junctions at the same pace, so the smaller search wins.
-  best = on.find((v) => v.alg.exact)?.result.length ?? run(g, ALGORITHMS[0], start, goal).length;       // the true shortest, to compare with
+  best = on.find((v) => v.alg.exact)?.result ?? run(g, ALGORITHMS[0], start, goal);       // the true shortest, to compare with
   const time = (n) => 2 + 6.5 * Math.sqrt(Math.min(1, n / g.n)), most = Math.max(...on.map((v) => v.result.checked)), tempo = most / time(most);
   for (const v of on) { v.time = race ? Math.max(.25, v.result.checked / tempo) : time(v.result.checked); v.rate = v.result.checked / v.time; lay(v); v.el.style.setProperty("--c", v.alg.colour); v.found = !play; v.ripples = []; close(v); }
   finish = Math.max(...on.map((v) => v.time)) + DRAW; begin(play); if (play) mark();
@@ -100,7 +100,9 @@ function both() { const { w, h } = size(), a = Math.abs(g.x[start] - g.x[goal]),
 
 const say = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 const ratio = (r) => (r < 1.0005 ? "shortest" : r < 2 ? `${((r - 1) * 100).toFixed(r < 1.0995 ? 1 : 0)}% longer` : `${r.toFixed(r < 9.95 ? 1 : 0)}× as long`);
-function tell(v, s) { for (const k of ["length", "ratio", "time", "route"]) say(v.stats[k], s[k] ?? ""); say(v.stats.queue, `queue ${whole(s.queue ?? 0)}`); say(v.stats.checked, `${whole(s.checked ?? 0)} junctions`); }
+// Junctions the shortest route needs, out of those explored.
+const share = (f) => { const p = Math.min(100, f * 100); return `${p.toFixed(p < .095 ? 2 : p < 9.95 ? 1 : 0)}% efficient`; };
+function tell(v, s) { for (const k of ["length", "ratio", "time", "route", "efficient"]) say(v.stats[k], s[k] ?? ""); say(v.stats.queue, `queue ${whole(s.queue ?? 0)}`); say(v.stats.checked.firstChild, whole(s.checked ?? 0)); }
 function step(dt) {
   if (playing) { clock += dt * speed; if (clock >= finish + 9) playing = false; }
   let busy = false;
@@ -116,7 +118,7 @@ function step(dt) {
     if (!g || hidden) { map.draw(v.i, { ...look, ripples: [] }); tell(v, {}); continue; }
     const after = clock - v.time, r = v.result; map.draw(v.i, { ...look, now: clock * v.rate, rate: v.rate, total: r.checked, dim: 1 - .42 * Math.max(0, Math.min(1, after / .8)), calm: still.matches || (!playing && clock >= finish) });
     const n = Math.round(Math.min(1, clock / v.time) * r.checked), run = { checked: n, queue: r.peak[Math.min(n, r.peak.length) - 1] };
-    tell(v, after < 0 ? run : { ...run, length: km(r.length), ratio: ratio(r.length / best), time: ms(r.ms), route: `${whole(r.path.length)} on route` });
+    tell(v, after < 0 ? run : { ...run, length: km(r.length), ratio: ratio(r.length / best.length), time: ms(r.ms), route: `${whole(r.path.length)} on route`, efficient: share(best.path.length / r.checked) });
   }
   const at = g ? Math.min(1, clock / finish) : 0, label = playing && clock < finish ? "Pause" : clock >= finish ? "Play again" : "Play"; $("seek").value = at * 1000; $("seek").style.setProperty("--at", at * 100 + "%");
   if ($("play").ariaLabel !== label) { $("play").ariaLabel = label; $("play-icon").setAttribute("d", label === "Pause" ? "M6 4h4v16H6zM14 4h4v16h-4z" : label === "Play" ? "M7 4l13 8-13 8z" : "M12 5V1L6 6l6 5V7.5a5.5 5.5 0 1 1-5.5 5.5H4a8 8 0 1 0 8-8z"); }
@@ -174,6 +176,8 @@ $("link").onclick = async () => { mark(); try { await navigator.clipboard.writeT
 canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); $("wait").hidden = false; $("wait").textContent = "The graphics stopped. Reload the page to go on."; });
 
 // For the tools that take pictures: manual stops the page's own clock, and step moves it by hand.
+// The outline that shows where the keyboard is appears only for someone moving around with Tab.
+addEventListener("keydown", (e) => { if (e.key === "Tab") document.documentElement.classList.add("tab"); }, true); addEventListener("pointerdown", () => document.documentElement.classList.remove("tab"), true);
 globalThis.pathfinder = { manual: false, step, sing(s) { sound = s; loud = true; }, createSound, get state() { return { ready: !!g, cityId, race, hidden, clock, finish, playing, scale, start, goal, cam: { ...cam }, views: shown().map((v) => ({ alg: v.alg.id, checked: v.result?.checked, length: v.result?.length, time: v.time, ripples: v.ripples.length, box: v.box, peak: v.result?.peak.at(-1) })) }; } };
 setRace(false); pace(); const sizes = new ResizeObserver(() => { resize(); hold(); }); sizes.observe($("views")); for (const v of views) sizes.observe(v.area);
 if (map) { requestAnimationFrame(frame); const link = read(); use(link); open(link?.city ?? (CITIES.some((c) => c[0] === kept.city) ? kept.city : "london"), link?.ends); } else $("wait").textContent = "This browser has no WebGL 2, which the map needs.";

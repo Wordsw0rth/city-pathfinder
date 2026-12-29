@@ -28,7 +28,9 @@ The numbers in the corner, from left to right (small screens show fewer):
 - the length of the route, and how it compares with the true shortest one
 - the time the search took in your browser, the best of up to five runs
 - the peak size of its queue, which stands for the memory it needs
-- junctions on the route, and junctions it took off the queue to find it
+- junctions on the route
+- efficiency: junctions on the shortest route, as a share of the junctions explored (100% would be exploring nothing but the route)
+- junctions explored to find the route (taken off the queue; Bellman-Ford explores the same ones many times)
 
 The animation is slowed down: the real searches take milliseconds. The time for A* with landmarks leaves out measuring the city, which happens once when a city loads.
 
