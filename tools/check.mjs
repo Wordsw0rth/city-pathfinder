@@ -1,10 +1,10 @@
 // Runs every algorithm on random trips in every city: node tools/check.mjs [trips per city]
 // The exact ones must agree on the length, and every route must be a real drive along the streets.
 import { readFile, readdir } from "node:fs/promises";
-import { unpack } from "../docs/graph.js"; import { ALGORITHMS, run, landmarks } from "../docs/search.js";
+import { unpack } from "../graph.js"; import { ALGORITHMS, run, landmarks } from "../search.js";
 const trips = +(process.argv[2] ?? 12); let bad = 0, seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-for (const f of (await readdir("docs/cities")).sort()) {
-  const g = unpack(JSON.parse(await readFile("docs/cities/" + f, "utf8"))), t0 = performance.now(); landmarks(g); const prep = performance.now() - t0, sum = {};
+for (const f of (await readdir("cities")).sort()) {
+  const g = unpack(JSON.parse(await readFile("cities/" + f, "utf8"))), t0 = performance.now(); landmarks(g); const prep = performance.now() - t0, sum = {};
   for (let i = 0; i < trips; i++) {
     const s = Math.floor(rnd() * g.n), t = Math.floor(rnd() * g.n); if (s === t) continue; let ref;
     for (const a of ALGORITHMS) {

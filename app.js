@@ -1,23 +1,24 @@
 import { unpack, nearest } from "./graph.js";
 import { ALGORITHMS, run, landmarks } from "./search.js";
 import { createMap } from "./map.js";
+import { createSound } from "./sound.js";
 
 const CITIES = [["barcelona", "Barcelona"], ["cairo", "Cairo"], ["istanbul", "Istanbul"], ["london", "London"], ["mumbai", "Mumbai"], ["new-york", "New York"], ["paris", "Paris"], ["san-francisco", "San Francisco"], ["sao-paulo", "São Paulo"], ["stockholm", "Stockholm"], ["sydney", "Sydney"], ["tokyo", "Tokyo"]];
 const $ = (id) => document.getElementById(id), canvas = $("map"), still = matchMedia("(prefers-reduced-motion: reduce)");
 const kept = (() => { try { return JSON.parse(localStorage.getItem("city-pathfinder")) ?? {}; } catch { return {}; } })();
-const keep = () => { try { localStorage.setItem("city-pathfinder", JSON.stringify({ city: cityId, algs: views.map((v) => v.alg.id), speed })); } catch {} };
+const keep = () => { try { localStorage.setItem("city-pathfinder", JSON.stringify({ city: cityId, algs: views.map((v) => v.alg.id), speed, loud })); } catch {} };
 const whole = (n) => Math.round(n).toLocaleString("en"), km = (m) => (m < 99950 ? (m / 1000).toFixed(1) : whole(m / 1000)) + " km", ms = (t) => (t < 9.95 ? t.toFixed(1) : whole(t)) + " ms";
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255), find = (id, or) => ALGORITHMS.find((a) => a.id === id) ?? ALGORITHMS.find((a) => a.id === or);
 
 const map = createMap(canvas), cam = { x: 0, y: 0 }, DRAW = 1.1;                   // DRAW: seconds the finished route takes to appear
 let g = null, cityId = null, start = 0, goal = 0, race = false, speed = [.5, 1, 2, 4].includes(kept.speed) ? kept.speed : 1;
-let clock = 0, playing = false, finish = 1, scale = .05, px = 1, dirty = true, drag = null, hidden = false;   // hidden: an end is being moved, so nothing of the search shows
+let clock = 0, playing = false, finish = 1, scale = .05, px = 1, dirty = true, drag = null, best = 1, hidden = false, sound = null, loud = kept.loud !== false;   // hidden: an end is being moved, so nothing of the search shows
 
 // ---------- the one or two maps, each with its own algorithm ----------
 const views = ["dijkstra", "astar"].map((d, i) => {
   const el = document.createElement("section"); el.className = "view";
-  el.innerHTML = `<header><select aria-label="Algorithm"></select><p class="stats"><span></span><span></span><span><b></b><em> junctions</em></span></p></header><div class="area"><button class="pin" aria-label="Start. Drag it, or use the arrow keys"><i></i></button><button class="pin goal" aria-label="Goal. Drag it, or use the arrow keys"><i></i></button></div>`;
-  const v = { i, el, alg: find(kept.algs?.[i], d), pick: el.querySelector("select"), stats: [el.querySelector("b"), ...el.querySelectorAll(".stats>span:not(:last-child)")], area: el.querySelector(".area"), pins: [...el.querySelectorAll(".pin")], box: { x: 0, y: 0, w: 1, h: 1 }, ripples: [], result: null, time: 1, rate: 1, found: false };
+  el.innerHTML = `<header><select aria-label="Algorithm"></select><p class="stats">${["length", "ratio", "time", "queue", "route", "checked"].map((k) => `<span class="${k}"></span>`).join("")}</p></header><div class="area"><button class="pin" aria-label="Start. Drag it, or use the arrow keys"><i></i></button><button class="pin goal" aria-label="Goal. Drag it, or use the arrow keys"><i></i></button></div>`;
+  const v = { i, el, alg: find(kept.algs?.[i], d), pick: el.querySelector("select"), stats: Object.fromEntries([...el.querySelectorAll(".stats span")].map((s) => [s.className, s])), area: el.querySelector(".area"), pins: [...el.querySelectorAll(".pin")], box: { x: 0, y: 0, w: 1, h: 1 }, ripples: [], result: null, time: 1, rate: 1, found: false };
   for (const a of ALGORITHMS) v.pick.add(new Option(a.name, a.id)); v.pick.value = v.alg.id;
   v.pick.onchange = () => { v.alg = find(v.pick.value); keep(); show(true); }; hands(v); return v;
 });
@@ -29,8 +30,9 @@ function solve(v, timed) { let r = run(g, v.alg, start, goal); if (timed) for (l
 function show(play) {
   if (!g) return; const on = shown(); for (const v of on) v.result = solve(v, play);
   // Alone, a small search is slowed down enough to follow. In a race both check junctions at the same pace, so the smaller search wins.
-  const time = (n) => 2 + 6.5 * Math.sqrt(Math.min(1, n / g.n)), most = Math.max(...on.map((v) => v.result.checked)), pace = most / time(most);
-  for (const v of on) { v.time = race ? Math.max(.25, v.result.checked / pace) : time(v.result.checked); v.rate = v.result.checked / v.time; lay(v); v.el.style.setProperty("--c", v.alg.colour); v.found = !play; v.ripples = []; }
+  best = on.find((v) => v.alg.exact)?.result.length ?? run(g, ALGORITHMS[0], start, goal).length;       // the true shortest, to compare with
+  const time = (n) => 2 + 6.5 * Math.sqrt(Math.min(1, n / g.n)), most = Math.max(...on.map((v) => v.result.checked)), tempo = most / time(most);
+  for (const v of on) { v.time = race ? Math.max(.25, v.result.checked / tempo) : time(v.result.checked); v.rate = v.result.checked / v.time; lay(v); v.el.style.setProperty("--c", v.alg.colour); v.found = !play; v.ripples = []; close(v); }
   finish = Math.max(...on.map((v) => v.time)) + DRAW; begin(play); if (play) mark();
 }
 function begin(play) {
@@ -39,6 +41,11 @@ function begin(play) {
 }
 const ripple = (v, n, strength = 1) => { if (!still.matches) v.ripples.push({ x: g.x[n], y: g.y[n], age: 0, strength, radius: 0, power: strength }); };
 
+// How close the search has come to the goal, from 0 to 1, for the sound: mostly the nearest it has been, partly how much of it is done.
+function close(v) {
+  const r = v.result, n = r.checked, whole = Math.hypot(g.x[start] - g.x[goal], g.y[start] - g.y[goal]) || 1, ends = v.alg.id.startsWith("two-way"); let least = whole; v.near = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const k = r.scans[i * 2], done = i / n; least = Math.min(least, Math.hypot(g.x[k] - g.x[goal], g.y[k] - g.y[goal])); v.near[i] = ends ? done : .6 * done + .4 * (1 - least / whole); }
+}
 // Turns the log of a search into the moment each street lights up.
 function lay(v) {
   const r = v.result, total = r.checked, from = new Float32Array(g.m).fill(1e9), to = new Float32Array(g.m).fill(1e9), again = new Float32Array(g.m).fill(-1), first = [new Float64Array(g.n).fill(-1), new Float64Array(g.n).fill(-1)];
@@ -92,20 +99,24 @@ function zoom(f, x = size().w / 2, y = size().h / 2) { const { w, h } = size(), 
 function both() { const { w, h } = size(), a = Math.abs(g.x[start] - g.x[goal]), b = Math.abs(g.y[start] - g.y[goal]), cx = (g.x[start] + g.x[goal]) / 2, cy = (g.y[start] + g.y[goal]) / 2; if ([start, goal].every((n) => Math.abs(g.x[n] - cam.x) * scale < w / 2 - 30 && Math.abs(g.y[n] - cam.y) * scale < h / 2 - 30)) return; scale = Math.min(scale, (w - 90) / a, (h - 90) / b); cam.x = cx; cam.y = cy; hold(); }
 
 const say = (el, s) => { if (el.textContent !== s) el.textContent = s; };
+const ratio = (r) => (r < 1.0005 ? "shortest" : r < 2 ? `${((r - 1) * 100).toFixed(r < 1.0995 ? 1 : 0)}% longer` : `${r.toFixed(r < 9.95 ? 1 : 0)}× as long`);
+function tell(v, s) { for (const k of ["length", "ratio", "time", "route"]) say(v.stats[k], s[k] ?? ""); say(v.stats.queue, `queue ${whole(s.queue ?? 0)}`); say(v.stats.checked, `${whole(s.checked ?? 0)} junctions`); }
 function step(dt) {
   if (playing) { clock += dt * speed; if (clock >= finish + 9) playing = false; }
   let busy = false;
   for (const v of shown()) {
-    if (playing && !v.found && clock >= v.time) { v.found = true; ripple(v, goal, .9); }
+    if (playing && !v.found && clock >= v.time) { v.found = true; ripple(v, goal, .9); if (loud) sound?.arrive(v.i, shown().length, sound.now?.()); }
     for (const r of v.ripples) { r.age += dt; r.radius = r.age * 320; r.power = r.strength * Math.exp(-r.age * 1.7); } v.ripples = v.ripples.filter((r) => r.age < 2.5); busy ||= v.ripples.length > 0;
   }
+  sound?.play(shown().map((v) => (loud && g && playing && clock < v.time ? v.near[Math.floor(clock / v.time * v.result.checked)] : null)), sound.now?.());
   if (!dirty && !playing && !busy) return; dirty = false;
   for (const v of shown()) {
     const look = { box: v.box, cam, scale, px, now: -1, rate: 1, total: 1, dim: 1, colour: rgb(v.alg.colour), ripples: v.ripples, calm: true };
     if (g) [start, goal].forEach((n, k) => (v.pins[k].style.transform = `translate(${(g.x[n] - cam.x) * scale + v.box.w / 2}px,${(g.y[n] - cam.y) * scale + v.box.h / 2}px)`));
-    if (!g || hidden) { map.draw(v.i, { ...look, ripples: [] }); v.stats.forEach((s) => say(s, "")); say(v.stats[0], "0"); continue; }
+    if (!g || hidden) { map.draw(v.i, { ...look, ripples: [] }); tell(v, {}); continue; }
     const after = clock - v.time, r = v.result; map.draw(v.i, { ...look, now: clock * v.rate, rate: v.rate, total: r.checked, dim: 1 - .42 * Math.max(0, Math.min(1, after / .8)), calm: still.matches || (!playing && clock >= finish) });
-    say(v.stats[0], whole(Math.min(1, clock / v.time) * r.checked)); say(v.stats[1], after >= 0 ? km(r.length) : ""); say(v.stats[2], after >= 0 ? ms(r.ms) : "");
+    const n = Math.round(Math.min(1, clock / v.time) * r.checked), run = { checked: n, queue: r.peak[Math.min(n, r.peak.length) - 1] };
+    tell(v, after < 0 ? run : { ...run, length: km(r.length), ratio: ratio(r.length / best), time: ms(r.ms), route: `${whole(r.path.length)} on route` });
   }
   const at = g ? Math.min(1, clock / finish) : 0, label = playing && clock < finish ? "Pause" : clock >= finish ? "Play again" : "Play"; $("seek").value = at * 1000; $("seek").style.setProperty("--at", at * 100 + "%");
   if ($("play").ariaLabel !== label) { $("play").ariaLabel = label; $("play-icon").setAttribute("d", label === "Pause" ? "M6 4h4v16H6zM14 4h4v16h-4z" : label === "Play" ? "M7 4l13 8-13 8z" : "M12 5V1L6 6l6 5V7.5a5.5 5.5 0 1 1-5.5 5.5H4a8 8 0 1 0 8-8z"); }
@@ -146,8 +157,13 @@ $("race").onclick = () => setRace(!race);
 function toggle() { if (!g) return; if (hidden) show(true); else if (clock >= finish) begin(true); else playing = !playing; dirty = true; }
 $("play").onclick = toggle;
 $("seek").addEventListener("input", (e) => { if (!g || hidden) return; playing = false; clock = e.target.value / 1000 * finish; for (const v of shown()) { v.found = clock >= v.time; v.ripples = []; } dirty = true; });
-const tell = () => { $("speed").textContent = (speed === .5 ? "½" : speed) + "×"; $("speed").ariaLabel = `Speed ${speed} times`; };
-$("speed").onclick = () => { speed = speed === 4 ? .5 : speed * 2; tell(); keep(); };
+// Browsers allow sound only after a click, tap or key, so it starts with the first one.
+let ctx = null; const wake = () => { if (!loud || !window.AudioContext) return; if (!ctx) { ctx = new AudioContext(); sound = createSound(ctx); } if (ctx.state === "suspended") ctx.resume(); };
+for (const e of ["pointerup", "keydown"]) addEventListener(e, wake);
+document.addEventListener("visibilitychange", () => { if (ctx) document.hidden ? ctx.suspend() : loud && ctx.resume(); });
+$("sound").setAttribute("aria-pressed", loud); $("sound").onclick = () => { loud = !loud; $("sound").setAttribute("aria-pressed", loud); if (loud) wake(); keep(); };
+const pace = () => { $("speed").textContent = (speed === .5 ? "½" : speed) + "×"; $("speed").ariaLabel = `Speed ${speed} times`; };
+$("speed").onclick = () => { speed = speed === 4 ? .5 : speed * 2; pace(); keep(); };
 addEventListener("keydown", (e) => { if (e.ctrlKey || e.metaKey || !g) return; if (e.key === " " && !/^(BUTTON|SELECT)$/.test(document.activeElement?.tagName)) { e.preventDefault(); toggle(); } else if (e.key === "+" || e.key === "=") zoom(1.4); else if (e.key === "-") zoom(1 / 1.4); });
 
 for (const [id, n] of CITIES) $("city").add(new Option(n, id));
@@ -158,6 +174,6 @@ $("link").onclick = async () => { mark(); try { await navigator.clipboard.writeT
 canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); $("wait").hidden = false; $("wait").textContent = "The graphics stopped. Reload the page to go on."; });
 
 // For the tools that take pictures: manual stops the page's own clock, and step moves it by hand.
-globalThis.pathfinder = { manual: false, step, get state() { return { ready: !!g, cityId, race, hidden, clock, finish, playing, scale, start, goal, cam: { ...cam }, views: shown().map((v) => ({ alg: v.alg.id, checked: v.result?.checked, length: v.result?.length, time: v.time, ripples: v.ripples.length })) }; } };
-setRace(false); tell(); new ResizeObserver(() => { resize(); hold(); }).observe($("views"));
+globalThis.pathfinder = { manual: false, step, sing(s) { sound = s; loud = true; }, createSound, get state() { return { ready: !!g, cityId, race, hidden, clock, finish, playing, scale, start, goal, cam: { ...cam }, views: shown().map((v) => ({ alg: v.alg.id, checked: v.result?.checked, length: v.result?.length, time: v.time, ripples: v.ripples.length, box: v.box, peak: v.result?.peak.at(-1) })) }; } };
+setRace(false); pace(); const sizes = new ResizeObserver(() => { resize(); hold(); }); sizes.observe($("views")); for (const v of views) sizes.observe(v.area);
 if (map) { requestAnimationFrame(frame); const link = read(); use(link); open(link?.city ?? (CITIES.some((c) => c[0] === kept.city) ? kept.city : "london"), link?.ends); } else $("wait").textContent = "This browser has no WebGL 2, which the map needs.";

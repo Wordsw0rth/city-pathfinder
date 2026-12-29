@@ -1,4 +1,4 @@
-"""Turns the raw downloads into one small file per city: docs/cities/<id>.json
+"""Turns the raw downloads into one small file per city: cities/<id>.json
    python tools/build.py RAW_DIR
 Keeps only streets for cars, splits them at junctions, joins pieces that meet without a junction,
 drops everything that can't be reached both ways, and simplifies the shapes."""
@@ -101,5 +101,5 @@ for cid, c in CITIES.items():
                 if c not in seen: seen[c] = wn; wn += 1; varint(wb, zig(c[0] - px)); varint(wb, zig(c[1] - py)); px, py = c
                 varint(wt, zig(seen[c] - prev)); prev = seen[c]
     data = {"id": cid, "name": name, "unit": U, "w": W, "h": H, "n": len(order), "m": len(E), "nodes": b64(out), "edges": b64(eb), "water": b64(wb), "waterTriangles": b64(wt)}
-    s = json.dumps(data, ensure_ascii=False, separators=(",", ":")); open(f"docs/cities/{cid}.json", "w", encoding="utf8").write(s)
+    s = json.dumps(data, ensure_ascii=False, separators=(",", ":")); open(f"cities/{cid}.json", "w", encoding="utf8").write(s)
     print(f"{cid:14} {len(order):6} junctions {len(E):6} streets {tot/1000:6.0f} km  {shape:6} bends  water {wn:5}  {len(s.encode())/1024:5.0f} KB", flush=True)

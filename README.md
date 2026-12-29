@@ -23,7 +23,14 @@ Pick a city and an algorithm, then drag the ring (start) and the diamond (goal) 
 | Depth-first | No | Follows one street until it is stuck. It gets there, by a terrible route. |
 | Bellman-Ford | Yes | The queue version. Corrects the whole city until nothing changes, and never stops early. |
 
-The numbers in the corner are the length of the route, the time the search took in your browser (the best of up to five runs) and how many junctions it took off its queue. The animation is slowed down: the real searches take milliseconds. The time for A* with landmarks leaves out measuring the city, which happens once when a city loads.
+The numbers in the corner, from left to right (small screens show fewer):
+
+- the length of the route, and how it compares with the true shortest one
+- the time the search took in your browser, the best of up to five runs
+- the peak size of its queue, which stands for the memory it needs
+- junctions on the route, and junctions it took off the queue to find it
+
+The animation is slowed down: the real searches take milliseconds. The time for A* with landmarks leaves out measuring the city, which happens once when a city loads.
 
 ## How it works
 
@@ -33,16 +40,17 @@ The numbers in the corner are the length of the route, the time the search took 
 
 | File | What is in it |
 | --- | --- |
-| `docs/search.js` | The algorithms |
-| `docs/graph.js` | Unpacks a city into flat arrays |
-| `docs/map.js` | The WebGL drawing |
-| `docs/app.js` | Controls, clock and links |
+| `search.js` | The algorithms |
+| `graph.js` | Unpacks a city into flat arrays |
+| `map.js` | The WebGL drawing |
+| `sound.js` | The notes that build up as a search gets closer |
+| `app.js` | Controls, clock and links |
 | `tools/` | Prepares the city files, checks the algorithms, tests the page |
 
-Run it locally with any web server, for example `npx serve docs`. `npm run check` runs every algorithm on random trips in every city and fails if two exact ones disagree.
+Run it locally with any web server, for example `npx serve`. `npm run check` runs every algorithm on random trips in every city and fails if two exact ones disagree.
 
 To rebuild the maps: `pip install pyarrow numpy scipy "shapely>=2.1"`, then `python tools/fetch.py raw` and `python tools/build.py raw`, with an empty folder `raw`. Cities are listed in `tools/cities.py`.
 
 ## Map data
 
-Streets and water come from [Overture Maps](https://overturemaps.org) (release 2026-12-16), which builds on [OpenStreetMap](https://www.openstreetmap.org/copyright). © OpenStreetMap contributors, available under the [Open Database License](https://opendatacommons.org/licenses/odbl/). The city files in `docs/cities` are derived from it and carry the same licence.
+Streets and water come from [Overture Maps](https://overturemaps.org) (release 2026-12-16), which builds on [OpenStreetMap](https://www.openstreetmap.org/copyright). © OpenStreetMap contributors, available under the [Open Database License](https://opendatacommons.org/licenses/odbl/). The city files in `cities` are derived from it and carry the same licence.

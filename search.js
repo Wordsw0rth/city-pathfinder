@@ -2,6 +2,7 @@
 //   path     junctions from start to goal
 //   length   metres along the path
 //   checked  how many junctions the search took out of its queue
+//   waiting  how many entries were left in the queue after each of those, so its peak stands for the memory needed
 //   scans    a log for the animation: junction, side (0 from the start, 1 from the goal), one pair per junction taken out
 // All of them see the same streets, with one-way streets respected.
 
@@ -32,7 +33,7 @@ function trace(g, via, s, t) {                   // via[v] is the street used to
 
 // Dijkstra, A*, weighted A* and greedy are one loop with a different queue order: g·distance + w·guess.
 function best(g, s, t, h, gw = 1, w = 1) {
-  const { at, node, edge } = g.out, dist = blank(g), via = none(g), done = new Uint8Array(g.n), q = new Heap(), scans = [];
+  const { at, node, edge } = g.out, dist = blank(g), via = none(g), done = new Uint8Array(g.n), q = new Heap(), scans = [], waiting = [];
   dist[s] = 0; q.push(0, s);
   while (q.size) {
     const v = q.pop(); if (done[v]) continue;
@@ -41,40 +42,44 @@ function best(g, s, t, h, gw = 1, w = 1) {
       const u = node[i], d = dist[v] + g.len[edge[i]];
       if (!done[u] && d < dist[u]) { dist[u] = d; via[u] = edge[i]; q.push(gw * d + w * h(u), u); }
     }
+    waiting.push(q.size);
   }
-  return { via, length: dist[t], scans, checked: scans.length / 2 };
+  return { via, waiting, scans, checked: scans.length / 2 };
 }
 
 function breadth(g, s, t) {
-  const { at, node, edge } = g.out, via = none(g), seen = new Uint8Array(g.n), q = [s], scans = []; seen[s] = 1;
+  const { at, node, edge } = g.out, via = none(g), seen = new Uint8Array(g.n), q = [s], scans = [], waiting = []; seen[s] = 1;
   for (let i = 0; i < q.length; i++) {
     const v = q[i]; scans.push(v, 0); if (v === t) break;
     for (let j = at[v]; j < at[v + 1]; j++) if (!seen[node[j]]) { seen[node[j]] = 1; via[node[j]] = edge[j]; q.push(node[j]); }
+    waiting.push(q.length - i - 1);
   }
-  return { via, scans, checked: scans.length / 2 };
+  return { via, waiting, scans, checked: scans.length / 2 };
 }
 
 function depth(g, s, t) {
-  const { at, node, edge } = g.out, via = none(g), seen = new Uint8Array(g.n), stack = [s], how = [-1], scans = [];
+  const { at, node, edge } = g.out, via = none(g), seen = new Uint8Array(g.n), stack = [s], how = [-1], scans = [], waiting = [];
   while (stack.length) {
     const v = stack.pop(), e = how.pop(); if (seen[v]) continue;
     seen[v] = 1; via[v] = e; scans.push(v, 0); if (v === t) break;
     for (let j = at[v]; j < at[v + 1]; j++) if (!seen[node[j]]) { stack.push(node[j]); how.push(edge[j]); }
+    waiting.push(stack.length);
   }
-  return { via, scans, checked: scans.length / 2 };
+  return { via, waiting, scans, checked: scans.length / 2 };
 }
 
 function bellman(g, s, t) {                      // Bellman-Ford with a queue: junctions go back in line whenever a shorter way turns up
-  const { at, node, edge } = g.out, dist = blank(g), via = none(g), queued = new Uint8Array(g.n), scans = []; let q = [s]; dist[s] = 0;
+  const { at, node, edge } = g.out, dist = blank(g), via = none(g), queued = new Uint8Array(g.n), scans = [], waiting = []; let q = [s]; dist[s] = 0;
   while (q.length) {
-    const next = [];
+    const next = []; let left = q.length;
     for (const v of q) {
       queued[v] = 0; scans.push(v, 0);
       for (let i = at[v]; i < at[v + 1]; i++) { const u = node[i], d = dist[v] + g.len[edge[i]]; if (d < dist[u]) { dist[u] = d; via[u] = edge[i]; if (!queued[u]) { queued[u] = 1; next.push(u); } } }
+      waiting.push(--left + next.length);
     }
     q = next;
   }
-  return { via, length: dist[t], scans, checked: scans.length / 2 };
+  return { via, waiting, scans, checked: scans.length / 2 };
 }
 
 // Two searches, one from each end. The guess (if any) is averaged so both sides agree and the result stays the shortest.
@@ -82,7 +87,7 @@ function both(g, s, t, guess) {
   const hs = guess && air(g, s), ht = guess && air(g, t), pot = guess ? (v) => (ht(v) - hs(v)) / 2 : () => 0;
   const sides = [g.out, g.in].map((net, i) => ({ net, sign: i ? -1 : 1, dist: blank(g), via: none(g), done: new Uint8Array(g.n), q: new Heap() }));
   sides[0].dist[s] = 0; sides[1].dist[t] = 0; sides[0].q.push(pot(s), s); sides[1].q.push(-pot(t), t);
-  let shortest = Infinity, meet = -1, turn = 0; const scans = [];
+  let shortest = Infinity, meet = -1, turn = 0; const scans = [], waiting = [];
   while (sides[0].q.size && sides[1].q.size) {
     if (sides[0].q.top() + sides[1].q.top() >= shortest) break;
     const a = sides[turn], b = sides[1 - turn], v = a.q.pop(); if (a.done[v]) continue;
@@ -91,10 +96,10 @@ function both(g, s, t, guess) {
       const u = a.net.node[i], d = a.dist[v] + g.len[a.net.edge[i]];
       if (d < a.dist[u]) { a.dist[u] = d; a.via[u] = a.net.edge[i]; a.q.push(d + a.sign * pot(u), u); if (d + b.dist[u] < shortest) { shortest = d + b.dist[u]; meet = u; } }
     }
-    turn = 1 - turn;
+    waiting.push(sides[0].q.size + sides[1].q.size); turn = 1 - turn;
   }
   const path = trace(g, sides[0].via, s, meet).concat(trace(g, sides[1].via, t, meet).reverse().slice(1));
-  return { path, length: shortest, scans, checked: scans.length / 2 };
+  return { path, waiting, scans, checked: scans.length / 2 };
 }
 
 // Landmarks: distances to and from a few far-apart junctions, worked out once per city, give a much sharper guess than the crow flies.
@@ -130,5 +135,6 @@ export function run(g, alg, s, t) {
   const path = r.path ?? trace(g, r.via, s, t), edges = [];
   let length = 0;                                 // measured along the path itself, the same way for all
   for (let i = 1; i < path.length; i++) { const v = path[i - 1]; let e = -1; for (let j = g.out.at[v]; j < g.out.at[v + 1]; j++) if (g.out.node[j] === path[i] && (e < 0 || g.len[g.out.edge[j]] < g.len[e])) e = g.out.edge[j]; edges.push(e); length += g.len[e]; }
-  return { path, edges, length, scans: r.scans, checked: r.checked, ms };
+  for (let i = 1; i < r.waiting.length; i++) if (r.waiting[i] < r.waiting[i - 1]) r.waiting[i] = r.waiting[i - 1];   // the peak so far
+  return { path, edges, length, peak: r.waiting, scans: r.scans, checked: r.checked, ms };
 }
