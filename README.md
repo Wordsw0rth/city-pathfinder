@@ -1,6 +1,6 @@
 # City pathfinder
 
-Watch ten pathfinding algorithms search the real streets of sixteen cities.
+Watch twelve pathfinding algorithms search the real streets of sixteen cities.
 
 **[Open it](https://wordsw0rth.github.io/city-pathfinder/)**
 
@@ -13,7 +13,8 @@ Pick a city and an algorithm, then drag the ring (start) and the diamond (goal) 
 - **Race** splits the screen and runs two algorithms on the same trip at the same pace.
 - **Step** explores one junction per press. Hold it to keep going, or use the left and right arrow keys.
 - **Speed** goes from 1/16 to 8 times. A click on the number beside it goes back to normal.
-- **Close roads** turns the pointer into a brush: click or drag over roads and intersections to close them. The search waits until you press Play or switch **Close roads** off, then finds a way around. If there is none, it says so. The brush also reopens closed roads, and **Reset roads** reopens them all.
+- **Close roads** turns the pointer into a brush: click or drag over roads and intersections to close them. You can do it in the middle of a search: it carries on if it hasn't reached those roads yet. If it has, it waits until you press Play or switch **Close roads** off, then starts over and finds a way around. If there is none, it says so. The brush also reopens closed roads, and **Reset roads** reopens them all.
+- **Repairs:** Lifelong A* and D* Lite don't start over when a road closes. They keep what they explored and fix only what changed. Race D* Lite against A* and close a road on the route to see it. A road that closes near where their search began can still cost as much as starting over.
 - **Sound** plays quiet notes that build up as the search gets closer to the goal.
 - **Copy link** keeps the city, both ends, the algorithms and any closed roads.
 - **Random** picks a new trip. The bar beside Play goes back and forth through the search.
@@ -31,6 +32,8 @@ Amsterdam, Barcelona, Cairo, Fez, Istanbul, London, Mumbai, New York, Paris, San
 | Dijkstra | Yes | Spreads evenly in every direction, always taking the closest junction next. |
 | A* | Yes | Dijkstra that leans towards the goal, using the straight-line distance left. |
 | A* with landmarks | Yes | Measures the city from eight far corners first, which gives a much sharper guess than a straight line. |
+| Lifelong A* | Yes | Lifelong Planning A*. Remembers its work: when a road closes or opens, it only repairs the part that changed. |
+| D* Lite | Yes | The same from the goal backwards, made for robots that find a road closed on their way. Here the start stays put, so it shows the repair but not the moving robot. |
 | Two-way Dijkstra | Yes | Searches from both ends and stops once no shorter meeting point is possible. |
 | Two-way A* | Yes | Both ends search and lean towards each other, with a shared guess so the result stays exact. |
 | Weighted A* | Nearly | Trusts its guess 1.6 times too much. Far fewer junctions, a slightly longer route. |
@@ -48,7 +51,7 @@ The numbers at the top, from left to right. In smaller windows the order is the 
 - the peak size of its queue, which stands for the memory it needs
 - junctions on the route
 - efficiency: junctions on the shortest route, as a share of the junctions explored (100% would be exploring nothing but the route)
-- junctions explored to find the route (taken off the queue; Bellman-Ford explores the same ones many times)
+- junctions explored to find the route (taken off the queue; Bellman-Ford explores the same ones many times). After a repair, only the junctions and the time of that repair are shown.
 
 The animation is slowed down: the real searches take milliseconds. The time for A* with landmarks leaves out measuring the city, which happens once when a city loads.
 
@@ -58,6 +61,7 @@ The animation is slowed down: the real searches take milliseconds. The time for 
 - A search runs to the end first and logs the order it visited junctions. Each street gets the moment it lights up, and the graphics card compares that with a clock. That is why pausing and scrubbing are instant, even with 87,000 streets.
 - Streets are the ones open to cars, with one-way streets respected (in Venice and Fez, the ones open to walkers). Only junctions that can be reached from each other are kept, so every trip has a route until you close roads. Distances are in metres, not travel time.
 - A closed road gets an endless length, so no algorithm takes it.
+- Positions are rounded to a metre, so some streets came out shorter than the straight line between their ends. They get the straight-line length, because A* and its relatives rely on that never happening.
 
 | File | What is in it |
 | --- | --- |

@@ -21,7 +21,8 @@ export function unpack(d) {
     shapeAt[e] = shape.length / 2; shape.push(x[a], y[a]);
     let u = Math.round(x[a] / d.unit), v = Math.round(y[a] / d.unit);
     for (let i = 0; i < bends; i++) { u += r.signed(); v += r.signed(); shape.push(u * d.unit, v * d.unit); }
-    shape.push(x[to[e]], y[to[e]]); len[e] = r.num() / 10;
+    shape.push(x[to[e]], y[to[e]]);
+    len[e] = Math.max(r.num() / 10, Math.hypot(x[a] - x[to[e]], y[a] - y[to[e]]));      // positions are rounded, and no street may be shorter than the straight line between its ends: A* counts on that
   }
   shapeAt[m] = shape.length / 2;
 

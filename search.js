@@ -23,6 +23,21 @@ class Heap {                                     // binary heap of (key, node); 
   }
 }
 
+class Pairs {                                    // the same, ordered by two numbers
+  constructor() { this.a = []; this.b = []; this.v = []; }
+  get size() { return this.v.length; }
+  push(x, y, val) {
+    const { a, b, v } = this; let i = v.length;
+    while (i > 0) { const p = (i - 1) >> 1; if (a[p] < x || (a[p] === x && b[p] <= y)) break; a[i] = a[p]; b[i] = b[p]; v[i] = v[p]; i = p; }
+    a[i] = x; b[i] = y; v[i] = val;
+  }
+  pop() {
+    const { a, b, v } = this, out = v[0], x = a.pop(), y = b.pop(), val = v.pop(), n = v.length;
+    if (n) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && (a[c + 1] < a[c] || (a[c + 1] === a[c] && b[c + 1] < b[c]))) c++; if (a[c] > x || (a[c] === x && b[c] >= y)) break; a[i] = a[c]; b[i] = b[c]; v[i] = v[c]; i = c; } a[i] = x; b[i] = y; v[i] = val; }
+    return out;
+  }
+}
+
 const air = (g, t) => { const { x, y } = g, a = x[t], b = y[t]; return (v) => Math.hypot(x[v] - a, y[v] - b) * 0.999; };  // a hair under, as positions are rounded
 const blank = (g) => new Float64Array(g.n).fill(Infinity);
 const none = (g) => new Int32Array(g.n).fill(-1);
@@ -103,6 +118,38 @@ function both(g, s, t, guess) {
   return { path, waiting, scans, checked: scans.length / 2 };
 }
 
+// Lifelong Planning A* (Koenig and Likhachev). Every junction has two distances: the one it settled on (dist) and the one
+// its neighbours promise now (hope). The queue holds the junctions where they differ. When a street closes or opens, only
+// its ends are looked at again, and the search goes on from there until the goal is right. D* Lite is the same idea from the
+// goal backwards, which suits a robot: the goal stays where it is while the robot moves on. Here nobody moves, so the queue
+// needs no correction for that.
+// events: what changed during the search, as { at: junctions taken by then, edges, was, now } with the lengths before and after.
+function lifelong(g, s, t, events, back) {
+  if (back) [s, t] = [t, s]; const out = back ? g.in : g.out, into = back ? g.out : g.in, side = back ? 1 : 0, h = air(g, t), { len } = g;
+  for (let k = events.length; k--;) events[k].edges.forEach((e, i) => { len[e] = events[k].was[i]; });      // back to how it began
+  const dist = blank(g), hope = blank(g), key = blank(g), queued = new Uint8Array(g.n), q = new Pairs(), scans = [], waiting = []; let live = 0, began = performance.now();
+  const put = (v) => { const m = Math.min(dist[v], hope[v]); if (!queued[v]) { queued[v] = 1; live++; } key[v] = m; q.push(m + h(v), m, v); }, drop = (v) => { if (queued[v]) { queued[v] = 0; live--; } };
+  const look = (v) => {
+    if (v !== s) { let m = Infinity; for (let i = into.at[v]; i < into.at[v + 1]; i++) { const d = dist[into.node[i]] + len[into.edge[i]]; if (d < m) m = d; } hope[v] = m; }
+    if (dist[v] === hope[v]) drop(v); else put(v);
+  };
+  const settle = (upto) => {
+    while (scans.length / 2 < upto) {
+      while (q.size && !(queued[q.v[0]] && key[q.v[0]] === q.b[0])) q.pop();                                // left over from before
+      const m = Math.min(dist[t], hope[t]), a = m + h(t); if (!q.size || (dist[t] === hope[t] && !(q.a[0] < a || (q.a[0] === a && q.b[0] < m)))) return;
+      if (q.a[0] === Infinity) return; const v = q.pop(); drop(v); scans.push(v, side);
+      if (dist[v] > hope[v]) dist[v] = hope[v]; else { dist[v] = Infinity; look(v); }
+      for (let i = out.at[v]; i < out.at[v + 1]; i++) look(out.node[i]);
+      waiting.push(live);
+    }
+  };
+  hope[s] = 0; put(s);
+  for (const { at, edges, now } of events) { settle(at); began = performance.now(); edges.forEach((e, i) => { len[e] = now[i]; }); for (const e of edges) { look(g.from[e]); look(g.to[e]); } }
+  settle(Infinity); const ms = performance.now() - began, path = [];
+  if (hope[t] < Infinity) for (let v = t; ;) { path.push(v); if (v === s) break; let b = -1, m = Infinity; for (let i = into.at[v]; i < into.at[v + 1]; i++) { const u = into.node[i], d = dist[u] + len[into.edge[i]]; if (d < m) { m = d; b = u; } } v = b; }
+  return { path: back ? path : path.reverse(), waiting, scans, checked: scans.length / 2, ms };
+}
+
 // Landmarks: distances to and from a few far-apart junctions, worked out once per city, give a much sharper guess than the crow flies.
 export function landmarks(g, count = 8) {
   if (g.marks) return g.marks;
@@ -117,11 +164,20 @@ function sharp(g, t) {
   return (v) => { let m = h(v); for (const l of L) { const a = l.from[t] - l.from[v], b = l.to[v] - l.to[t]; if (a > m) m = a; if (b > m) m = b; } return m; };
 }
 
+// Tells whether a street was looked at during the first junctions of a search, up to that many. Closing or opening one
+// that wasn't can't have changed anything so far: a new search would take exactly the same junctions up to there.
+export function looked(g, scans, upto) {
+  const seen = [new Uint8Array(g.n), new Uint8Array(g.n)]; for (let i = 0; i < upto && i * 2 < scans.length; i++) seen[scans[i * 2 + 1]][scans[i * 2]] = 1;
+  return (e) => { const a = g.from[e], b = g.to[e]; return !!(seen[0][a] || seen[1][b] || (!g.oneWay[e] && (seen[0][b] || seen[1][a]))); };
+}
+
 const zero = () => 0;
 export const ALGORITHMS = [
   { id: "dijkstra", name: "Dijkstra", colour: "#19e3ff", exact: true, about: "Always explores the junction closest to the start next, so it spreads evenly in every direction.", gives: "Always finds the shortest route.", run: (g, s, t) => best(g, s, t, zero) },
   { id: "astar", name: "A*", colour: "#ff2e9a", exact: true, about: "Dijkstra with a sense of direction: it also counts the straight-line distance left to the goal.", gives: "Always finds the shortest route.", run: (g, s, t) => best(g, s, t, air(g, t)) },
   { id: "landmarks", name: "A* with landmarks", colour: "#b8ff2e", exact: true, about: "Measures the city from eight far corners first. That gives A* a much better guess of what is left, so it strays less.", gives: "Always finds the shortest route.", run: (g, s, t) => best(g, s, t, sharp(g, t)) },
+  { id: "lifelong", name: "Lifelong A*", colour: "#a9c7ff", exact: true, repairs: true, about: "A* that remembers its work. Close a road, and it only repairs the part that changed.", gives: "Always finds the shortest route.", run: (g, s, t, events) => lifelong(g, s, t, events, false) },
+  { id: "dstar", name: "D* Lite", colour: "#ffb38a", exact: true, repairs: true, begins: "goal", about: "Lifelong A* from the goal backwards, made for robots that find a road closed on their way.", gives: "Always finds the shortest route.", run: (g, s, t, events) => lifelong(g, s, t, events, true) },
   { id: "two-way", name: "Two-way Dijkstra", colour: "#8f7bff", exact: true, about: "Searches from both ends until they meet. Two small circles cover less ground than one big one.", gives: "Always finds the shortest route.", run: (g, s, t) => both(g, s, t, false) },
   { id: "two-way-astar", name: "Two-way A*", colour: "#ff7a1a", exact: true, about: "Searches from both ends, each leaning towards the other.", gives: "Always finds the shortest route.", run: (g, s, t) => both(g, s, t, true) },
   { id: "weighted", name: "Weighted A*", colour: "#ffd91a", exact: false, about: "A* that trusts its guess 1.6 times too much, so it heads for the goal and explores far less.", gives: "The route can be a little longer.", run: (g, s, t) => best(g, s, t, air(g, t), 1, 1.6) },
@@ -131,8 +187,9 @@ export const ALGORITHMS = [
   { id: "bellman", name: "Bellman-Ford", colour: "#4d8dff", exact: true, about: "Keeps correcting the distances in the whole city until nothing changes.", gives: "Always finds the shortest route, the slow way.", run: bellman },
 ];
 
-export function run(g, alg, s, t) {
-  const t0 = performance.now(), r = alg.run(g, s, t), ms = performance.now() - t0;
+// events only matter to the algorithms that repair; their time is that of the last repair.
+export function run(g, alg, s, t, events = []) {
+  const t0 = performance.now(), r = alg.run(g, s, t, events), ms = r.ms ?? performance.now() - t0;
   const path = r.path ?? (r.via[t] < 0 ? [] : trace(g, r.via, s, t)), edges = [];
   let length = path.length ? 0 : Infinity;                                 // measured along the path itself, the same way for all
   for (let i = 1; i < path.length; i++) { const v = path[i - 1]; let e = -1; for (let j = g.out.at[v]; j < g.out.at[v + 1]; j++) if (g.out.node[j] === path[i] && (e < 0 || g.len[g.out.edge[j]] < g.len[e])) e = g.out.edge[j]; edges.push(e); length += g.len[e]; }
