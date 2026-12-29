@@ -11,7 +11,7 @@ const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 25
 
 const map = createMap(canvas), cam = { x: 0, y: 0 }, DRAW = 1.1;                   // DRAW: seconds the finished route takes to appear
 let g = null, cityId = null, start = 0, goal = 0, race = false, speed = [.5, 1, 2, 4].includes(kept.speed) ? kept.speed : 1;
-let clock = 0, playing = false, finish = 1, scale = .05, px = 1, dirty = true, drag = null;
+let clock = 0, playing = false, finish = 1, scale = .05, px = 1, dirty = true, drag = null, hidden = false;   // hidden: an end is being moved, so nothing of the search shows
 
 // ---------- the one or two maps, each with its own algorithm ----------
 const views = ["dijkstra", "astar"].map((d, i) => {
@@ -34,7 +34,7 @@ function show(play) {
   finish = Math.max(...on.map((v) => v.time)) + DRAW; begin(play); if (play) mark();
 }
 function begin(play) {
-  playing = play && !still.matches; clock = playing ? 0 : finish; dirty = true;
+  hidden = false; playing = play && !still.matches; clock = playing ? 0 : finish; dirty = true;
   if (playing) for (const v of shown()) { v.found = false; v.ripples = []; ripple(v, start); if (v.alg.id.startsWith("two-way")) ripple(v, goal); }
 }
 const ripple = (v, n, strength = 1) => { if (!still.matches) v.ripples.push({ x: g.x[n], y: g.y[n], age: 0, strength, radius: 0, power: strength }); };
@@ -54,7 +54,8 @@ function lay(v) {
   }
   map.setSearch(v.i, from, to, again); map.setPath(v.i, r.path, r.edges, total, total + DRAW * v.rate);
 }
-function move(which, n, play = true) { if (n === (which ? start : goal)) return; if (which) goal = n; else start = n; show(play); }
+// Puts an end somewhere and clears the map; show() then starts the search.
+function put(which, n) { if (n === start || n === goal) return false; if (which) goal = n; else start = n; hidden = true; playing = false; clock = 0; for (const v of views) v.ripples = []; return dirty = true; }
 
 // ---------- the link: #city-start-goal-algorithm, or #city-start-goal-first-vs-second for a race ----------
 function mark() { try { history.replaceState(null, "", `#${cityId}-${start}-${goal}-${shown().map((v) => v.alg.id).join("-vs-")}`); } catch {} }
@@ -96,14 +97,14 @@ function step(dt) {
   let busy = false;
   for (const v of shown()) {
     if (playing && !v.found && clock >= v.time) { v.found = true; ripple(v, goal, .9); }
-    for (const r of v.ripples) { r.age += dt; r.radius = r.age * 420; r.power = r.strength * Math.exp(-r.age * 1.25); } v.ripples = v.ripples.filter((r) => r.age < 3.5); busy ||= v.ripples.length > 0;
+    for (const r of v.ripples) { r.age += dt; r.radius = r.age * 320; r.power = r.strength * Math.exp(-r.age * 1.7); } v.ripples = v.ripples.filter((r) => r.age < 2.5); busy ||= v.ripples.length > 0;
   }
   if (!dirty && !playing && !busy) return; dirty = false;
   for (const v of shown()) {
     const look = { box: v.box, cam, scale, px, now: -1, rate: 1, total: 1, dim: 1, colour: rgb(v.alg.colour), ripples: v.ripples, calm: true };
-    if (!g) { map.draw(v.i, { ...look, ripples: [] }); v.stats.forEach((s) => say(s, "")); say(v.stats[0], "0"); continue; }
+    if (g) [start, goal].forEach((n, k) => (v.pins[k].style.transform = `translate(${(g.x[n] - cam.x) * scale + v.box.w / 2}px,${(g.y[n] - cam.y) * scale + v.box.h / 2}px)`));
+    if (!g || hidden) { map.draw(v.i, { ...look, ripples: [] }); v.stats.forEach((s) => say(s, "")); say(v.stats[0], "0"); continue; }
     const after = clock - v.time, r = v.result; map.draw(v.i, { ...look, now: clock * v.rate, rate: v.rate, total: r.checked, dim: 1 - .42 * Math.max(0, Math.min(1, after / .8)), calm: still.matches || (!playing && clock >= finish) });
-    [start, goal].forEach((n, k) => (v.pins[k].style.transform = `translate(${(g.x[n] - cam.x) * scale + v.box.w / 2}px,${(g.y[n] - cam.y) * scale + v.box.h / 2}px)`));
     say(v.stats[0], whole(Math.min(1, clock / v.time) * r.checked)); say(v.stats[1], after >= 0 ? km(r.length) : ""); say(v.stats[2], after >= 0 ? ms(r.ms) : "");
   }
   const at = g ? Math.min(1, clock / finish) : 0, label = playing && clock < finish ? "Pause" : clock >= finish ? "Play again" : "Play"; $("seek").value = at * 1000; $("seek").style.setProperty("--at", at * 100 + "%");
@@ -122,18 +123,18 @@ function hands(v) {
     else { const o = [...fingers].find(([k]) => k !== e.pointerId)[1], d0 = Math.hypot(was[0] - o[0], was[1] - o[1]), d1 = Math.hypot(now[0] - o[0], now[1] - o[1]); cam.x -= (now[0] - was[0]) / 2 / scale; cam.y -= (now[1] - was[1]) / 2 / scale; zoom(d1 / (d0 || 1), (now[0] + o[0]) / 2, (now[1] + o[1]) / 2); }
     fingers.set(e.pointerId, now);
   });
-  const lift = (e) => { if (!fingers.delete(e.pointerId)) return; v.area.classList.remove("drag"); const tap = e.type === "pointerup" && drag && !drag.moved && g; if (!fingers.size) drag = null; if (tap) { const p = at(e); move(off(start, p) < off(goal, p) ? 0 : 1, spot(p)); } };
+  const lift = (e) => { if (!fingers.delete(e.pointerId)) return; v.area.classList.remove("drag"); const tap = e.type === "pointerup" && drag && !drag.moved && g; if (!fingers.size) drag = null; if (tap) { const p = at(e); if (put(off(start, p) < off(goal, p) ? 0 : 1, spot(p))) show(true); } };
   v.area.addEventListener("pointerup", lift); v.area.addEventListener("pointercancel", lift);
   v.area.addEventListener("wheel", (e) => { e.preventDefault(); if (g) zoom(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0016)), ...at(e)); }, { passive: false });
   v.pins.forEach((pin, which) => {
-    const now = () => (which ? goal : start), other = () => (which ? start : goal);
+    const now = () => (which ? goal : start);
     pin.addEventListener("pointerdown", (e) => { e.stopPropagation(); if (!g || e.button) return; pin.setPointerCapture(e.pointerId); const p = at(e), q = place(now()); drag = { pin, dx: q[0] - p[0], dy: q[1] - p[1] }; });
-    pin.addEventListener("pointermove", (e) => {       // the route follows the finger, except for a search too slow to keep up
+    pin.addEventListener("pointermove", (e) => {       // only the end moves; the search waits for the drop
       if (drag?.pin !== pin) return; const [x, y] = at(e); drag.to = [x + drag.dx, y + drag.dy]; if (drag.asked) return; drag.asked = true;
-      requestAnimationFrame(() => { if (drag?.pin !== pin || !g) return; drag.asked = false; const n = spot(drag.to); if (n === now() || n === other()) return; drag.moved = true; if (shown().some((w) => w.result.ms > 25)) { if (which) goal = n; else start = n; dirty = true; } else move(which, n, false); });
+      requestAnimationFrame(() => { if (drag?.pin !== pin || !g) return; drag.asked = false; if (put(which, spot(drag.to))) drag.moved = true; });
     });
-    const drop = () => { if (drag?.pin !== pin) return; const m = drag.moved; drag = null; if (m) show(true); }; pin.addEventListener("pointerup", drop); pin.addEventListener("pointercancel", drop);
-    pin.addEventListener("keydown", (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d || !g) return; e.preventDefault(); move(which, nearest(g, g.x[now()] + d[0] * 30 / scale, g.y[now()] + d[1] * 30 / scale), false); });
+    const drop = () => { if (drag?.pin !== pin) return; const m = drag.moved || (drag.to && g && put(which, spot(drag.to))); drag = null; if (m) show(true); }; pin.addEventListener("pointerup", drop); pin.addEventListener("pointercancel", drop);
+    pin.addEventListener("keydown", (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d || !g) return; e.preventDefault(); if (put(which, nearest(g, g.x[now()] + d[0] * 30 / scale, g.y[now()] + d[1] * 30 / scale))) { clearTimeout(put.wait); put.wait = setTimeout(() => hidden && show(true), 600); } });
   });
 }
 $("random").onclick = () => {
@@ -142,9 +143,9 @@ $("random").onclick = () => {
 };
 function setRace(on) { race = on; $("race").setAttribute("aria-pressed", on); $("main").classList.toggle("race", on); $("views").replaceChildren(...shown().map((v) => v.el)); resize(); if (g) { both(); show(true); } }
 $("race").onclick = () => setRace(!race);
-function toggle() { if (!g) return; if (clock >= finish) begin(true); else playing = !playing; dirty = true; }
+function toggle() { if (!g) return; if (hidden) show(true); else if (clock >= finish) begin(true); else playing = !playing; dirty = true; }
 $("play").onclick = toggle;
-$("seek").addEventListener("input", (e) => { if (!g) return; playing = false; clock = e.target.value / 1000 * finish; for (const v of shown()) { v.found = clock >= v.time; v.ripples = []; } dirty = true; });
+$("seek").addEventListener("input", (e) => { if (!g || hidden) return; playing = false; clock = e.target.value / 1000 * finish; for (const v of shown()) { v.found = clock >= v.time; v.ripples = []; } dirty = true; });
 const tell = () => { $("speed").textContent = (speed === .5 ? "½" : speed) + "×"; $("speed").ariaLabel = `Speed ${speed} times`; };
 $("speed").onclick = () => { speed = speed === 4 ? .5 : speed * 2; tell(); keep(); };
 addEventListener("keydown", (e) => { if (e.ctrlKey || e.metaKey || !g) return; if (e.key === " " && !/^(BUTTON|SELECT)$/.test(document.activeElement?.tagName)) { e.preventDefault(); toggle(); } else if (e.key === "+" || e.key === "=") zoom(1.4); else if (e.key === "-") zoom(1 / 1.4); });
@@ -157,6 +158,6 @@ $("link").onclick = async () => { mark(); try { await navigator.clipboard.writeT
 canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); $("wait").hidden = false; $("wait").textContent = "The graphics stopped. Reload the page to go on."; });
 
 // For the tools that take pictures: manual stops the page's own clock, and step moves it by hand.
-globalThis.pathfinder = { manual: false, step, get state() { return { ready: !!g, cityId, race, clock, finish, playing, scale, start, goal, cam: { ...cam }, views: shown().map((v) => ({ alg: v.alg.id, checked: v.result?.checked, length: v.result?.length, time: v.time, ripples: v.ripples.length })) }; } };
+globalThis.pathfinder = { manual: false, step, get state() { return { ready: !!g, cityId, race, hidden, clock, finish, playing, scale, start, goal, cam: { ...cam }, views: shown().map((v) => ({ alg: v.alg.id, checked: v.result?.checked, length: v.result?.length, time: v.time, ripples: v.ripples.length })) }; } };
 setRace(false); tell(); new ResizeObserver(() => { resize(); hold(); }).observe($("views"));
 if (map) { requestAnimationFrame(frame); const link = read(); use(link); open(link?.city ?? (CITIES.some((c) => c[0] === kept.city) ? kept.city : "london"), link?.ends); } else $("wait").textContent = "This browser has no WebGL 2, which the map needs.";

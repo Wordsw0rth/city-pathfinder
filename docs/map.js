@@ -6,7 +6,7 @@ uniform vec2 uSize, uCam; uniform float uScale, uPx; uniform vec4 uRip[4];
 // Ripples push the streets aside a little as they pass, like a ring on water. x, y, radius, strength (all in pixels).
 vec2 place(vec2 m, out float lit) {
   vec2 p = (m - uCam) * uScale + uSize * .5; lit = 0.; vec2 off = vec2(0.);
-  for (int i = 0; i < 4; i++) { vec4 r = uRip[i]; if (r.w <= 0.) continue; vec2 d = p - r.xy; float l = max(length(d), 1.), k = (l - r.z) / (60. * uPx), f = exp(-k * k) * r.w; off += d / l * f * 9. * uPx; lit += f; }
+  for (int i = 0; i < 4; i++) { vec4 r = uRip[i]; if (r.w <= 0.) continue; vec2 d = p - r.xy; float l = max(length(d), 1.), k = (l - r.z) / (46. * uPx), f = exp(-k * k) * r.w; off += d / l * f * 2.5 * uPx; lit += f; }
   return p + off;
 }
 vec4 screen(vec2 p) { return vec4(p.x / uSize.x * 2. - 1., 1. - p.y / uSize.y * 2., 0., 1.); }
@@ -34,16 +34,16 @@ void main() {
   float d = length(vec2(vAcross, max(max(-vAlong, vAlong - vLong), 0.))), core = clamp(vHalf - d + .5, 0., 1.) * min(1., vHalf * 2.);
   if (uPass == 0) {
     float g = vRank < .5 ? .34 : vRank < 1.5 ? .29 : vRank < 2.5 ? .225 : .165;
-    vec3 c = vec3(g, g * 1.02, g * 1.06) + uColour * vLit * .55; o = vec4(c, core); return;
+    vec3 c = vec3(g, g * 1.02, g * 1.06) + mix(uColour, vec3(1.), .35) * vLit * .09; o = vec4(c, core); return;
   }
   float age = (uNow - vTime) / uRate; if (age < 0.) discard;
   if (uPass != 2) {     // 1: the street itself, 3: the glow around it
     float again = (uNow - vAgain) / uRate, heat = exp(-age * 4.5) + (again > 0. && vAgain > vTime ? .55 * exp(-again * 4.) : 0.);
     float crest = uCalm * pow(.5 + .5 * cos(6.2832 * age / 1.25), 7.) * exp(-age * .28);
-    float level = (.5 + .28 * clamp(vTime / uTotal, 0., 1.) + .4 * crest) * uDim + heat;
+    float level = (.5 + .28 * clamp(vTime / uTotal, 0., 1.) + .28 * crest) * uDim + heat;
     vec3 c = mix(uColour, vec3(1.), clamp(heat * .5, 0., .5));
     if (uPass == 1) { o = vec4(c * min(level, 1.), core); return; }
-    o = vec4(c * min(exp(-d * d / (9. * uPx * uPx)) * (.15 * uDim + .16 * crest * uDim + .5 * heat), 1.), 1.); return;
+    o = vec4(c * min(exp(-d * d / (9. * uPx * uPx)) * (.15 * uDim + .1 * crest * uDim + .42 * heat), 1.), 1.); return;
   }
   float run = uCalm * pow(.5 + .5 * cos(6.2832 * (vAgain - uNow / uRate * .55)), 24.) * smoothstep(.2, 1., age);
   float glow = exp(-d * d / (30. * uPx * uPx)) * (.5 + .4 * run);
