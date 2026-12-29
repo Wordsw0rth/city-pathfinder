@@ -6,13 +6,23 @@ Watch ten pathfinding algorithms search the real streets of sixteen cities.
 
 ![Dijkstra and A* racing across London](race.gif)
 
-Pick a city and an algorithm, then drag the ring (start) and the diamond (goal) anywhere on the map. **Race** splits the screen and runs two algorithms on the same trip at the same pace. **Copy link** keeps the city, both ends, the algorithms and any closed roads.
+Pick a city and an algorithm, then drag the ring (start) and the diamond (goal) anywhere on the map. The search spreads out in the algorithm's colour, and when it finds the goal, the route lights up and keeps pulsing from start to goal.
 
+## What you can do
+
+- **Race** splits the screen and runs two algorithms on the same trip at the same pace.
 - **Step** explores one junction per press. Hold it to keep going, or use the left and right arrow keys.
 - **Speed** goes from 1/16 to 8 times. A click on the number beside it goes back to normal.
-- **Close roads** turns the pointer into a brush: click or drag over roads and intersections to close them. The search waits until you press Play or switch **Close roads** off, then finds a way around. Doing the same over closed roads reopens them, and **Reset roads** reopens them all.
+- **Close roads** turns the pointer into a brush: click or drag over roads and intersections to close them. The search waits until you press Play or switch **Close roads** off, then finds a way around. If there is none, it says so. The brush also reopens closed roads, and **Reset roads** reopens them all.
+- **Sound** plays quiet notes that build up as the search gets closer to the goal.
+- **Copy link** keeps the city, both ends, the algorithms and any closed roads.
+- **Random** picks a new trip. The bar beside Play goes back and forth through the search.
+- The small *i* beside an algorithm says in a few words how it works. In a race, both can stay open.
+- Drag the map to move it, and scroll or pinch to zoom.
 
-Sixteen cities: Amsterdam, Barcelona, Cairo, Fez, Istanbul, London, Mumbai, New York, Paris, San Francisco, São Paulo, St. Petersburg, Stockholm, Sydney, Tokyo and Venice. In Venice and Fez the search walks, over alleys, steps and bridges, because the old towns have hardly any roads for cars.
+## The cities
+
+Amsterdam, Barcelona, Cairo, Fez, Istanbul, London, Mumbai, New York, Paris, San Francisco, São Paulo, St. Petersburg, Stockholm, Sydney, Tokyo and Venice. In Venice and Fez the search walks, over alleys, steps and bridges, because the old towns have hardly any roads for cars.
 
 ## The algorithms
 
@@ -29,7 +39,9 @@ Sixteen cities: Amsterdam, Barcelona, Cairo, Fez, Istanbul, London, Mumbai, New 
 | Depth-first | No | Follows one street until it is stuck. It gets there, by a terrible route. |
 | Bellman-Ford | Yes | The queue version. Corrects the whole city until nothing changes, and never stops early. |
 
-The small *i* beside an algorithm says in a few words how it works. The numbers in the corner, from left to right (small screens show fewer):
+## The numbers
+
+The numbers at the top, from left to right. In smaller windows the order is the other way round, and some are left out.
 
 - the length of the route, and how it compares with the true shortest one
 - the time the search took in your browser, the best of up to five runs
@@ -45,22 +57,24 @@ The animation is slowed down: the real searches take milliseconds. The time for 
 - Plain JavaScript and WebGL 2. No libraries, no framework, no build step.
 - A search runs to the end first and logs the order it visited junctions. Each street gets the moment it lights up, and the graphics card compares that with a clock. That is why pausing and scrubbing are instant, even with 87,000 streets.
 - Streets are the ones open to cars, with one-way streets respected (in Venice and Fez, the ones open to walkers). Only junctions that can be reached from each other are kept, so every trip has a route until you close roads. Distances are in metres, not travel time.
+- A closed road gets an endless length, so no algorithm takes it.
 
 | File | What is in it |
 | --- | --- |
 | `search.js` | The algorithms |
-| `graph.js` | Unpacks a city into flat arrays |
+| `graph.js` | Unpacks a city into flat arrays, and finds the roads under the pointer |
 | `map.js` | The WebGL drawing |
 | `sound.js` | The notes that build up as a search gets closer |
-| `app.js` | Controls, clock and links |
+| `app.js` | Controls, clock, steps, closed roads and links |
+| `cities/` | One file per city |
 | `tools/` | Prepares the city files, checks the algorithms, tests the page |
 
 Run it locally with any web server, for example `npx serve`. `npm run check` runs every algorithm on random trips in every city, with and without closed roads, and fails if two exact ones disagree. `tools/hands.mjs` and `tools/roads.mjs` click through the page in a real browser.
+
+After changing the code, run `node tools/stamp.mjs` before pushing. It puts a fingerprint of each file in `index.html`, so visitors get the new version on a reload instead of an old copy.
 
 To rebuild the maps: `pip install pyarrow numpy scipy "shapely>=2.1"`, then `python tools/fetch.py raw` and `python tools/build.py raw`, with an empty folder `raw`. Cities are listed in `tools/cities.py`.
 
 ## Map data
 
 Streets and water come from [Overture Maps](https://overturemaps.org) (release 2026-12-16), which builds on [OpenStreetMap](https://www.openstreetmap.org/copyright). © OpenStreetMap contributors, available under the [Open Database License](https://opendatacommons.org/licenses/odbl/). The city files in `cities` are derived from it and carry the same licence.
-
-After changing the code, run `node tools/stamp.mjs` before pushing. It puts a fingerprint of each file in `index.html`, so visitors get the new version on a reload instead of an old copy.
