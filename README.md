@@ -71,6 +71,7 @@ The animation is slowed down: the real searches take milliseconds. The time for 
 | `sound.js` | The notes that build up as a search gets closer |
 | `app.js` | Controls, clock, steps, closed roads and links |
 | `cities/` | One file per city |
+| `preview.jpg` | The picture that shows when someone shares the link |
 | `tools/` | Prepares the city files, checks the algorithms, tests the page |
 
 Run it locally with any web server, for example `npx serve`. `npm run check` runs every algorithm on random trips in every city, with and without closed roads, and fails if two exact ones disagree. `tools/hands.mjs` and `tools/roads.mjs` click through the page in a real browser.
