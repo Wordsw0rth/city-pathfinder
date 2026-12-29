@@ -1,0 +1,48 @@
+# City pathfinder
+
+Watch ten pathfinding algorithms search the real streets of twelve big cities.
+
+**[Open it](https://wordsw0rth.github.io/city-pathfinder/)**
+
+![Dijkstra and A* racing across London](race.gif)
+
+Pick a city and an algorithm, then drag the ring (start) and the diamond (goal) anywhere on the map. **Race** splits the screen and runs two algorithms on the same trip at the same pace. **Copy link** keeps the city, both ends and the algorithms.
+
+## The algorithms
+
+| Algorithm | Shortest route? | What it does |
+| --- | --- | --- |
+| Dijkstra | Yes | Spreads evenly in every direction, always taking the closest junction next. |
+| A* | Yes | Dijkstra that leans towards the goal, using the straight-line distance left. |
+| A* with landmarks | Yes | Measures the city from eight far corners first, which gives a much sharper guess than a straight line. |
+| Two-way Dijkstra | Yes | Searches from both ends and stops once no shorter meeting point is possible. |
+| Two-way A* | Yes | Both ends search and lean towards each other, with a shared guess so the result stays exact. |
+| Weighted A* | Nearly | Trusts its guess 1.6 times too much. Far fewer junctions, a slightly longer route. |
+| Greedy best-first | No | Runs straight at the goal and ignores the distance behind it. |
+| Breadth-first | No | Finds the route with the fewest junctions, not the fewest metres. |
+| Depth-first | No | Follows one street until it is stuck. It gets there, by a terrible route. |
+| Bellman-Ford | Yes | The queue version. Corrects the whole city until nothing changes, and never stops early. |
+
+The numbers in the corner are the length of the route, the time the search took in your browser (the best of up to five runs) and how many junctions it took off its queue. The animation is slowed down: the real searches take milliseconds. The time for A* with landmarks leaves out measuring the city, which happens once when a city loads.
+
+## How it works
+
+- Plain JavaScript and WebGL 2. No libraries, no framework, no build step.
+- A search runs to the end first and logs the order it visited junctions. Each street gets the moment it lights up, and the graphics card compares that with a clock. That is why pausing and scrubbing are instant, even with 87,000 streets.
+- Streets are the ones open to cars, with one-way streets respected. Only junctions that can be reached from each other are kept, so every trip has a route. Distances are in metres, not travel time.
+
+| File | What is in it |
+| --- | --- |
+| `docs/search.js` | The algorithms |
+| `docs/graph.js` | Unpacks a city into flat arrays |
+| `docs/map.js` | The WebGL drawing |
+| `docs/app.js` | Controls, clock and links |
+| `tools/` | Prepares the city files, checks the algorithms, tests the page |
+
+Run it locally with any web server, for example `npx serve docs`. `npm run check` runs every algorithm on random trips in every city and fails if two exact ones disagree.
+
+To rebuild the maps: `pip install pyarrow numpy scipy "shapely>=2.1"`, then `python tools/fetch.py raw` and `python tools/build.py raw`, with an empty folder `raw`. Cities are listed in `tools/cities.py`.
+
+## Map data
+
+Streets and water come from [Overture Maps](https://overturemaps.org) (release 2026-12-16), which builds on [OpenStreetMap](https://www.openstreetmap.org/copyright). © OpenStreetMap contributors, available under the [Open Database License](https://opendatacommons.org/licenses/odbl/). The city files in `docs/cities` are derived from it and carry the same licence.
