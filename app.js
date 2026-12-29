@@ -70,7 +70,7 @@ function read() {
   const [, city, a, b, algs] = location.hash.match(/^#([a-z-]+?)(?:-(\d+)-(\d+)-([a-z-]+))?$/) ?? []; if (!CITIES.some((c) => c[0] === city)) return null;
   const ids = algs?.split("-vs-") ?? []; return { city, ends: a && [+a, +b], algs: ids.length && ids.length < 3 && ids.every((i) => ALGORITHMS.some((x) => x.id === i)) ? ids : null };
 }
-function use(link) { if (link?.algs) { link.algs.forEach((id, i) => { views[i].alg = find(id); views[i].pick.value = id; explain(views[i], false); }); setRace(link.algs.length > 1); } }
+function use(link) { if (link?.algs) { link.algs.forEach((id, i) => { views[i].alg = find(id); views[i].pick.value = id; explain(views[i], !views[i].about.hidden); }); setRace(link.algs.length > 1); } }
 
 // ---------- cities ----------
 async function open(id, ends) {
@@ -176,9 +176,8 @@ $("link").onclick = async () => { mark(); try { await navigator.clipboard.writeT
 canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); $("wait").hidden = false; $("wait").textContent = "The graphics stopped. Reload the page to go on."; });
 
 // For the tools that take pictures: manual stops the page's own clock, and step moves it by hand.
-// The few words on how an algorithm works. A press anywhere else puts them away, and does nothing more on the map.
+// The few words on how an algorithm works. Each stays open until its own button is pressed again, so a race can show both.
 function explain(v, open) { v.about.hidden = !open; v.info.ariaExpanded = open; v.about.replaceChildren(); if (open) for (const s of [v.alg.about, v.alg.gives]) v.about.append(Object.assign(document.createElement("p"), { textContent: s })); }
-addEventListener("pointerdown", (e) => { for (const v of views) if (!v.about.hidden && !v.about.contains(e.target) && !v.info.contains(e.target) && e.target !== v.pick) { explain(v, false); if (e.target.closest(".area")) e.stopPropagation(); } }, true);
 addEventListener("keydown", (e) => { if (e.key === "Escape") for (const v of views) explain(v, false); });
 // The outline that shows where the keyboard is appears only for someone moving around with Tab.
 addEventListener("keydown", (e) => { if (e.key === "Tab") document.documentElement.classList.add("tab"); }, true); addEventListener("pointerdown", () => document.documentElement.classList.remove("tab"), true);
