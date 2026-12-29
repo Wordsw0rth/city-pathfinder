@@ -118,16 +118,16 @@ function sharp(g, t) {
 
 const zero = () => 0;
 export const ALGORITHMS = [
-  { id: "dijkstra", name: "Dijkstra", colour: "#19e3ff", exact: true, about: "Spreads evenly in every direction, always taking the closest junction next.", run: (g, s, t) => best(g, s, t, zero) },
-  { id: "astar", name: "A*", colour: "#ff2e9a", exact: true, about: "Dijkstra that leans towards the goal, using the straight-line distance left.", run: (g, s, t) => best(g, s, t, air(g, t)) },
-  { id: "landmarks", name: "A* with landmarks", colour: "#b8ff2e", exact: true, about: "Measures the city from eight far corners first, then barely looks off the route.", run: (g, s, t) => best(g, s, t, sharp(g, t)) },
-  { id: "two-way", name: "Two-way Dijkstra", colour: "#8f7bff", exact: true, about: "Searches from both ends at once and stops when the two halves meet.", run: (g, s, t) => both(g, s, t, false) },
-  { id: "two-way-astar", name: "Two-way A*", colour: "#ff7a1a", exact: true, about: "Both ends search, and both lean towards each other.", run: (g, s, t) => both(g, s, t, true) },
-  { id: "weighted", name: "Weighted A*", colour: "#ffd91a", exact: false, about: "Trusts its guess 1.6 times too much: quicker, but the route can be a little longer.", run: (g, s, t) => best(g, s, t, air(g, t), 1, 1.6) },
-  { id: "greedy", name: "Greedy best-first", colour: "#ff3b3b", exact: false, about: "Runs straight at the goal and never thinks about the distance behind it.", run: (g, s, t) => best(g, s, t, air(g, t), 0, 1) },
-  { id: "breadth", name: "Breadth-first", colour: "#2effa8", exact: false, about: "Counts junctions, not metres, so it finds the route with the fewest crossings.", run: breadth },
-  { id: "depth", name: "Depth-first", colour: "#e05cff", exact: false, about: "Follows one street until it is stuck. It gets there, by a terrible route.", run: depth },
-  { id: "bellman", name: "Bellman-Ford", colour: "#4d8dff", exact: true, about: "Checks the whole city and keeps correcting itself. It never stops early.", run: bellman },
+  { id: "dijkstra", name: "Dijkstra", colour: "#19e3ff", exact: true, about: "Always explores the junction closest to the start next, so it spreads evenly in every direction.", gives: "Always finds the shortest route.", run: (g, s, t) => best(g, s, t, zero) },
+  { id: "astar", name: "A*", colour: "#ff2e9a", exact: true, about: "Dijkstra with a sense of direction: it also counts the straight-line distance left to the goal.", gives: "Always finds the shortest route.", run: (g, s, t) => best(g, s, t, air(g, t)) },
+  { id: "landmarks", name: "A* with landmarks", colour: "#b8ff2e", exact: true, about: "Measures the city from eight far corners first. That gives A* a much better guess of what is left, so it strays less.", gives: "Always finds the shortest route.", run: (g, s, t) => best(g, s, t, sharp(g, t)) },
+  { id: "two-way", name: "Two-way Dijkstra", colour: "#8f7bff", exact: true, about: "Searches from both ends until they meet. Two small circles cover less ground than one big one.", gives: "Always finds the shortest route.", run: (g, s, t) => both(g, s, t, false) },
+  { id: "two-way-astar", name: "Two-way A*", colour: "#ff7a1a", exact: true, about: "Searches from both ends, each leaning towards the other.", gives: "Always finds the shortest route.", run: (g, s, t) => both(g, s, t, true) },
+  { id: "weighted", name: "Weighted A*", colour: "#ffd91a", exact: false, about: "A* that trusts its guess 1.6 times too much, so it heads for the goal and explores far less.", gives: "The route can be a little longer.", run: (g, s, t) => best(g, s, t, air(g, t), 1, 1.6) },
+  { id: "greedy", name: "Greedy best-first", colour: "#ff3b3b", exact: false, about: "Always goes for the junction nearest the goal and ignores how far it has come.", gives: "Quick, but often misses the shortest route.", run: (g, s, t) => best(g, s, t, air(g, t), 0, 1) },
+  { id: "breadth", name: "Breadth-first", colour: "#2effa8", exact: false, about: "Explores in rounds: every junction one step away, then two, then three.", gives: "Finds the fewest junctions, not the shortest route.", run: breadth },
+  { id: "depth", name: "Depth-first", colour: "#e05cff", exact: false, about: "Follows one street until it is stuck, then backs up and tries the next.", gives: "Finds a route, usually a terrible one.", run: depth },
+  { id: "bellman", name: "Bellman-Ford", colour: "#4d8dff", exact: true, about: "Keeps correcting the distances in the whole city until nothing changes.", gives: "Always finds the shortest route, the slow way.", run: bellman },
 ];
 
 export function run(g, alg, s, t) {

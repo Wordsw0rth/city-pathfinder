@@ -23,7 +23,7 @@ Pick a city and an algorithm, then drag the ring (start) and the diamond (goal) 
 | Depth-first | No | Follows one street until it is stuck. It gets there, by a terrible route. |
 | Bellman-Ford | Yes | The queue version. Corrects the whole city until nothing changes, and never stops early. |
 
-The numbers in the corner, from left to right (small screens show fewer):
+The small *i* beside an algorithm says in a few words how it works. The numbers in the corner, from left to right (small screens show fewer):
 
 - the length of the route, and how it compares with the true shortest one
 - the time the search took in your browser, the best of up to five runs
