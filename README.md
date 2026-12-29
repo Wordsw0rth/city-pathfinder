@@ -76,7 +76,7 @@ The animation is slowed down: the real searches take milliseconds. The time for 
 
 Run it locally with any web server, for example `npx serve`. `npm run check` runs every algorithm on random trips in every city, with and without closed roads, and fails if two exact ones disagree. `tools/hands.mjs` and `tools/roads.mjs` click through the page in a real browser.
 
-After changing the code, run `node tools/stamp.mjs` before pushing. It puts a fingerprint of each file in `index.html`, so visitors get the new version on a reload instead of an old copy.
+After changing the code, run `node tools/stamp.mjs` before pushing. It puts a fingerprint of each file in `index.html`, so visitors get the new version instead of an old copy. The page also checks for a newer version when it opens, and loads it by itself. `tools/fresh.mjs` tests that.
 
 To rebuild the maps: `pip install pyarrow numpy scipy "shapely>=2.1"`, then `python tools/fetch.py raw` and `python tools/build.py raw`, with an empty folder `raw`. Cities are listed in `tools/cities.py`.
 

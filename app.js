@@ -134,7 +134,7 @@ function use(link) { if (link?.algs) { link.algs.forEach((id, i) => { views[i].a
 async function open(id, ends, closed = []) {
   const mine = open.now = Symbol(), said = $("wait"), title = CITIES.find((c) => c[0] === id)[1]; g = null; playing = false; cityId = id; $("city").value = id; said.hidden = false; said.textContent = "Loading " + title; for (const v of views) v.pins.forEach((p) => (p.hidden = true)); dirty = true;
   try {
-    const res = await fetch(`cities/${id}.json`); if (!res.ok) throw new Error(res.status);
+    const res = await fetch(`cities/${id}.json`, { cache: "no-cache" }); if (!res.ok) throw new Error(res.status);
     const parts = [], rd = res.body.getReader(); let got = 0;
     for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; if (mine === open.now) said.textContent = `Loading ${title}, ${whole(got / 1024)} KB`; }
     const data = JSON.parse(await new Blob(parts).text()); if (mine !== open.now) return;
@@ -260,5 +260,8 @@ globalThis.pathfinder = { manual: false, where: (n) => [(g.x[n] - cam.x) * scale
   under: (x, y, r) => under(g, cam.x + (x - size().w / 2) / scale, cam.y + (y - size().h / 2) / scale, cam.x + (x - size().w / 2) / scale, cam.y + (y - size().h / 2) / scale, r / scale),
   around: (n) => { let last = 0; return Array.from({ length: g.m }, (_, e) => e).filter((e) => g.from[e] === n || g.to[e] === n).map((e) => { const d = e - last; last = e; return d.toString(36); }).join("."); },
   step, sing(s) { sound = s; loud = true; }, createSound, get state() { return { ready: !!g, cityId, race, hidden, clock, finish, playing, scale, start, goal, stepping, count, closing, waiting, shut: [...shut], speed, cam: { ...cam }, views: shown().map((v) => ({ alg: v.alg.id, checked: v.result?.checked, length: v.result?.length, since: v.since, base: v.base, path: v.result?.path, time: v.time, ripples: v.ripples.length, box: v.box, peak: v.result?.peak.at(-1) })) }; } };
+// Browsers may show a copy of the page that is up to ten minutes old. So it asks for the newest one, and if the stamps in it differ, it loads itself again. The address keeps the trip. Once per version, so it can't go round in circles.
+const stamps = (html) => (html.match(/\w+\.(js|css)\?v=\w+/g) ?? []).join(), here = stamps([...document.querySelectorAll("script,link")].map((e) => e.outerHTML).join());
+if (here) fetch(location.href, { cache: "no-cache" }).then((r) => (r.ok ? r.text() : "")).then((html) => { const newest = stamps(html), tried = sessionStorage.getItem("city-pathfinder-tried") ?? ""; if (newest && newest !== here && !tried.includes(newest)) { sessionStorage.setItem("city-pathfinder-tried", tried + newest + " "); location.reload(); } }).catch(() => {});
 setRace(false); pace(); const sizes = new ResizeObserver(() => { resize(); hold(); }); sizes.observe($("views")); for (const v of views) sizes.observe(v.area);
 if (map) { requestAnimationFrame(frame); const link = read(); use(link); open(link?.city ?? (CITIES.some((c) => c[0] === kept.city) ? kept.city : "london"), link?.ends, link?.shut); } else $("wait").textContent = "This browser has no WebGL 2, which the map needs.";
