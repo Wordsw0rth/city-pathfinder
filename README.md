@@ -56,3 +56,5 @@ To rebuild the maps: `pip install pyarrow numpy scipy "shapely>=2.1"`, then `pyt
 ## Map data
 
 Streets and water come from [Overture Maps](https://overturemaps.org) (release 2026-12-16), which builds on [OpenStreetMap](https://www.openstreetmap.org/copyright). © OpenStreetMap contributors, available under the [Open Database License](https://opendatacommons.org/licenses/odbl/). The city files in `cities` are derived from it and carry the same licence.
+
+After changing the code, run `node tools/stamp.mjs` before pushing. It puts a fingerprint of each file in `index.html`, so visitors get the new version on a reload instead of an old copy.
