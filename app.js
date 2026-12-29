@@ -13,7 +13,7 @@ const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 25
 const map = createMap(canvas), cam = { x: 0, y: 0 }, DRAW = 1.1;                   // DRAW: seconds the finished route takes to appear
 let g = null, cityId = null, start = 0, goal = 0, race = false, speed = kept.speed >= 1 / 16 && kept.speed <= 8 ? kept.speed : 1;
 let clock = 0, playing = false, finish = 1, scale = .05, px = 1, dirty = true, drag = null, best = null, hidden = false, sound = null, loud = kept.loud !== false;   // hidden: an end is being moved, so nothing of the search shows
-let stepping = false, count = 0, closing = false, shut = new Set();                  // stepping: count junctions are explored, one press at a time. shut: the closed streets
+let stepping = false, count = 0, closing = false, shut = new Set(), searched = "";                  // stepping: count junctions are explored, one press at a time. shut: the closed streets, and searched: the ones the last search knew
 
 // ---------- the one or two maps, each with its own algorithm ----------
 const views = ["dijkstra", "astar"].map((d, i) => {
@@ -29,11 +29,11 @@ const shown = () => (race ? views : views.slice(0, 1));
 function solve(v, timed) { let r = run(g, v.alg, start, goal); if (timed) for (let i = 0; i < 4 && r.ms < 40; i++) r.ms = Math.min(r.ms, run(g, v.alg, start, goal).ms); return r; }
 
 function show(play) {
-  if (!g) return; stepping = false; const on = shown(); for (const v of on) v.result = solve(v, play);
+  if (!g) return; stepping = false; searched = pack(); const on = shown(); for (const v of on) v.result = solve(v, play);
   // Alone, a small search is slowed down enough to follow. In a race both check junctions at the same pace, so the smaller search wins.
   best = on.find((v) => v.alg.exact)?.result ?? run(g, ALGORITHMS[0], start, goal);       // the true shortest, to compare with
   const time = (n) => 2 + 6.5 * Math.sqrt(Math.min(1, n / g.n)), most = Math.max(...on.map((v) => v.result.checked)), tempo = most / time(most);
-  for (const v of on) { v.time = race ? Math.max(.25, v.result.checked / tempo) : time(v.result.checked); v.rate = v.result.checked / v.time; lay(v); v.el.style.setProperty("--c", v.alg.colour); v.found = !play; v.ripples = []; close(v); }
+  map.setShut(shut, []); for (const v of on) { v.time = race ? Math.max(.25, v.result.checked / tempo) : time(v.result.checked); v.rate = v.result.checked / v.time; lay(v); v.el.style.setProperty("--c", v.alg.colour); v.found = !play; v.ripples = []; close(v); }
   finish = Math.max(...on.map((v) => v.time)) + DRAW; begin(play); if (play) mark();
 }
 function begin(play) {
@@ -67,7 +67,7 @@ function put(which, n) { if (n === start || n === goal) return false; if (which)
 
 // ---------- one junction at a time ----------
 function next(back) {
-  if (!g) return; if (hidden) show(true); const on = shown(), most = Math.max(...on.map((v) => v.result.checked));
+  if (!g) return; if (hidden || stale()) show(true); const on = shown(), most = Math.max(...on.map((v) => v.result.checked));
   if (!stepping) {
     count = clock >= finish ? 0 : Math.min(most, Math.floor(clock * Math.max(...on.map((v) => v.rate)))); stepping = true; for (const v of on) { v.ripples = []; lay(v); }
     if (count < 40) { cam.x = g.x[start]; cam.y = g.y[start]; scale = Math.max(scale, .5); hold(); }        // close enough to see single streets
@@ -81,9 +81,11 @@ function next(back) {
 }
 function unstep() { if (!stepping) return; stepping = false; for (const v of shown()) lay(v); both(); dirty = true; }
 
-// ---------- closed streets ----------
-function shutting() { for (let e = 0; e < g.m; e++) g.len[e] = shut.has(e) ? Infinity : g.full[e]; map.setShut(shut); map.setHint([]); $("reopen").hidden = !shut.size; dirty = true; }
-function setClosing(on) { closing = on; $("close").setAttribute("aria-pressed", on); $("views").classList.toggle("closing", on); if (g) { map.setHint([]); dirty = true; } }
+// ---------- closed streets: the search waits until Play is pressed or the brush is put away, so roads can be closed in peace ----------
+const stale = () => searched !== pack(), routes = () => new Set(shown().flatMap((v) => v.result?.edges ?? []));
+function changed() { shutting(); if (!closing) return show(true); if (stale() && clock < finish) playing = false; }
+function shutting() { for (let e = 0; e < g.m; e++) g.len[e] = shut.has(e) ? Infinity : g.full[e]; map.setShut(shut, routes()); map.setHint([]); $("reopen").hidden = !shut.size; dirty = true; }
+function setClosing(on) { closing = on; $("close").setAttribute("aria-pressed", on); $("views").classList.toggle("closing", on); if (!g) return; map.setHint([]); dirty = true; if (!on && !hidden && stale()) show(true); }
 
 // ---------- the link: #city-start-goal-algorithm, or #city-start-goal-first-vs-second for a race, then ~ and the closed streets ----------
 function mark() { try { history.replaceState(null, "", `#${cityId}-${start}-${goal}-${shown().map((v) => v.alg.id).join("-vs-")}${pack()}`); } catch {} }
@@ -144,7 +146,7 @@ function step(dt) {
     const n = stepping ? Math.min(count, r.checked) : Math.round(Math.min(1, clock / v.time) * r.checked), run = { checked: n, queue: r.peak[Math.min(n, r.peak.length) - 1] };
     tell(v, after < 0 ? run : !r.path.length ? { ...run, length: "no way through", time: ms(r.ms) } : { ...run, length: km(r.length), ratio: ratio(r.length / best.length), time: ms(r.ms), route: `${whole(r.path.length)} on route`, efficient: share(best.path.length / r.checked) });
   }
-  const at = g ? Math.min(1, clock / finish) : 0, label = playing && clock < finish ? "Pause" : clock >= finish ? "Play again" : "Play"; $("seek").value = at * 1000; $("seek").style.setProperty("--at", at * 100 + "%");
+  const at = g ? Math.min(1, clock / finish) : 0, label = playing && clock < finish ? "Pause" : clock >= finish && !(g && stale()) ? "Play again" : "Play"; $("seek").value = at * 1000; $("seek").style.setProperty("--at", at * 100 + "%");
   if ($("play").ariaLabel !== label) { $("play").ariaLabel = label; $("play-icon").setAttribute("d", label === "Pause" ? "M6 4h4v16H6zM14 4h4v16h-4z" : label === "Play" ? "M7 4l13 8-13 8z" : "M12 5V1L6 6l6 5V7.5a5.5 5.5 0 1 1-5.5 5.5H4a8 8 0 1 0 8-8z"); }
 }
 let last = 0, skip = false; const frame = (t) => { if (playing && clock > finish + 2 && (skip = !skip)) return requestAnimationFrame(frame);      // the pulse alone needs only half the pictures, which spares the battery
@@ -156,7 +158,7 @@ function hands(v) {
   const place = (n) => [(g.x[n] - cam.x) * scale + v.box.w / 2, (g.y[n] - cam.y) * scale + v.box.h / 2], off = (n, p) => { const q = place(n); return Math.hypot(q[0] - p[0], q[1] - p[1]); };
   // Closing roads: the pointer is a small brush, and everything it touches closes when it lifts. If all it touches first is closed already, it reopens.
   const real = ([x, y]) => [cam.x + (x - v.box.w / 2) / scale, cam.y + (y - v.box.h / 2) / scale];
-  const brush = (a, b, e) => { const s = under(g, ...real(a), ...real(b), (e.pointerType === "touch" ? 14 : 8) / scale), d = drag?.brush ?? { all: new Set() }; if (d.open == null && s.length) d.open = s.every((k) => shut.has(k)); for (const k of s) if (shut.has(k) === d.open) d.all.add(k); map.setHint(d.all, d.open ? [.62, .64, .68] : [1, .36, .28]); dirty = true; };
+  const brush = (a, b, e) => { const s = under(g, ...real(a), ...real(b), (e.pointerType === "touch" ? 14 : 8) / scale), d = drag?.brush ?? { all: new Set() }; if (d.open == null && s.length) d.open = s.every((k) => shut.has(k)); for (const k of s) if (shut.has(k) === d.open) d.all.add(k); map.setHint(d.all, routes(), d.open ? [.62, .64, .68] : [1, .36, .28]); dirty = true; };
   v.area.addEventListener("pointerdown", (e) => { if (!g || e.button) return; v.area.setPointerCapture(e.pointerId); fingers.set(e.pointerId, at(e)); if (drag?.brush) map.setHint([]); drag = fingers.size === 1 ? (closing ? { brush: { all: new Set(), open: null } } : { from: at(e) }) : { moved: true }; if (drag.brush) brush(at(e), at(e), e); });
   v.area.addEventListener("pointerleave", () => { if (g && closing && !drag) { map.setHint([]); dirty = true; } });
   v.area.addEventListener("pointermove", (e) => {
@@ -167,7 +169,7 @@ function hands(v) {
     fingers.set(e.pointerId, now);
   });
   const lift = (e) => { if (!fingers.delete(e.pointerId)) return; v.area.classList.remove("drag");
-    if (drag?.brush) { const { all, open } = drag.brush; drag = null; if (g && e.type === "pointerup" && all.size) { for (const k of all) open ? shut.delete(k) : shut.add(k); shutting(); show(true); } else if (g) { map.setHint([]); dirty = true; } return; }
+    if (drag?.brush) { const { all, open } = drag.brush; drag = null; if (g && e.type === "pointerup" && all.size) { for (const k of all) open ? shut.delete(k) : shut.add(k); changed(); } else if (g) { map.setHint([]); dirty = true; } return; }
     const tap = e.type === "pointerup" && drag && !drag.moved && g; if (!fingers.size) drag = null; if (tap) { const p = at(e); if (put(off(start, p) < off(goal, p) ? 0 : 1, spot(p))) show(true); } };
   v.area.addEventListener("pointerup", lift); v.area.addEventListener("pointercancel", lift);
   v.area.addEventListener("wheel", (e) => { e.preventDefault(); if (g) zoom(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0016)), ...at(e)); }, { passive: false });
@@ -188,7 +190,7 @@ $("random").onclick = () => {
 };
 function setRace(on) { race = on; $("race").setAttribute("aria-pressed", on); $("main").classList.toggle("race", on); $("views").replaceChildren(...shown().map((v) => v.el)); resize(); if (g) { both(); show(true); } }
 $("race").onclick = () => setRace(!race);
-function toggle() { if (!g) return; if (stepping && clock < finish) unstep(); if (hidden) show(true); else if (clock >= finish) begin(true); else playing = !playing; dirty = true; }
+function toggle() { if (!g) return; if (stepping && clock < finish) unstep(); if (hidden || stale()) show(true); else if (clock >= finish) begin(true); else playing = !playing; dirty = true; }
 $("play").onclick = toggle;
 $("seek").addEventListener("input", (e) => { if (!g || hidden) return; unstep(); playing = false; clock = e.target.value / 1000 * finish; for (const v of shown()) { v.found = clock >= v.time; v.ripples = []; } playing = clock >= finish && !still.matches; dirty = true; });
 // Browsers allow sound only after a click, tap or key, so it starts with the first one.
@@ -202,7 +204,7 @@ $("speed").oninput = (e) => { speed = 2 ** e.target.value; pace(); keep(); }; $(
 let pressed = null, ran = false; $("step").onpointerdown = (e) => { if (!e.button) pressed = { t: 0 }; };
 for (const e of ["pointerup", "pointercancel"]) addEventListener(e, () => { ran = !!pressed?.ran; pressed = null; });
 $("step").onclick = () => { if (!ran) next(); ran = false; }; $("step").oncontextmenu = (e) => e.preventDefault();
-$("close").onclick = () => setClosing(!closing); $("reopen").onclick = () => { if (!g) return; shut.clear(); shutting(); show(true); };
+$("close").onclick = () => setClosing(!closing); $("reopen").onclick = () => { if (!g) return; shut.clear(); changed(); };
 addEventListener("keydown", (e) => { if (e.ctrlKey || e.metaKey || !g) return; if (e.key === " " && !/^(BUTTON|SELECT)$/.test(document.activeElement?.tagName)) { e.preventDefault(); toggle(); } else if (/^Arrow(Left|Right)$/.test(e.key) && !e.defaultPrevented && !/^(INPUT|SELECT)$/.test(document.activeElement?.tagName)) next(e.key === "ArrowLeft"); else if (e.key === "+" || e.key === "=") zoom(1.4); else if (e.key === "-") zoom(1 / 1.4); });
 
 for (const [id, n] of CITIES) $("city").add(new Option(n, id));

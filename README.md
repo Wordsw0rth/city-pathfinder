@@ -9,8 +9,8 @@ Watch ten pathfinding algorithms search the real streets of sixteen cities.
 Pick a city and an algorithm, then drag the ring (start) and the diamond (goal) anywhere on the map. **Race** splits the screen and runs two algorithms on the same trip at the same pace. **Copy link** keeps the city, both ends, the algorithms and any closed roads.
 
 - **Step** explores one junction per press. Hold it to keep going, or use the left and right arrow keys.
-- The small slider sets the speed, from 1/16 to 8 times. A click on the number beside it goes back to normal.
-- **Close roads** turns the pointer into a brush: click or drag over roads and intersections to close them, and the search finds a way around. Doing the same over closed roads reopens them, and **Reset roads** reopens them all.
+- **Speed** goes from 1/16 to 8 times. A click on the number beside it goes back to normal.
+- **Close roads** turns the pointer into a brush: click or drag over roads and intersections to close them. The search waits until you press Play or switch **Close roads** off, then finds a way around. Doing the same over closed roads reopens them, and **Reset roads** reopens them all.
 
 Sixteen cities: Amsterdam, Barcelona, Cairo, Fez, Istanbul, London, Mumbai, New York, Paris, San Francisco, São Paulo, St. Petersburg, Stockholm, Sydney, Tokyo and Venice. In Venice and Fez the search walks, over alleys, steps and bridges, because the old towns have hardly any roads for cars.
 
