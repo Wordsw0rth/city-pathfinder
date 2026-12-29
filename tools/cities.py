@@ -13,7 +13,13 @@ CITIES = {
  "sydney":    ("Sydney", 151.200, -33.865, 18, 14),
  "barcelona": ("Barcelona", 2.160, 41.395, 14, 11),
  "san-francisco": ("San Francisco", -122.435, 37.765, 15, 13),
+ "amsterdam": ("Amsterdam", 4.900, 52.372, 14, 11),
+ "saint-petersburg": ("St. Petersburg", 30.305, 59.940, 17, 13),
+ "venice":    ("Venice", 12.335, 45.4375, 5.4, 3.6),
+ "fez":       ("Fez", -4.978, 34.0635, 3.6, 2.7),
 }
+WALK = {"venice", "fez"}             # no cars in the old town: streets, alleys, steps and bridges for people on foot
+CANALS = {"amsterdam": 5, "venice": 1.5, "saint-petersburg": 6}   # half the width in metres of the narrowest canal that is drawn (9 elsewhere)
 KX = 111.320; KY = 110.574
 def box(c):
     _, lon, lat, w, h = c; dx = w / 2 / (KX * math.cos(math.radians(lat))); dy = h / 2 / KY

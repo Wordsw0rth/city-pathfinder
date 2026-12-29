@@ -38,7 +38,7 @@ export function unpack(d) {
   while (r.more()) { a += r.signed(); b += r.signed(); water.push(a * d.unit, b * d.unit); }
   r = reader(d.waterTriangles); a = 0; while (r.more()) { a += r.signed(); tri.push(a); }
 
-  return { id: d.id, title: d.name, n, m, x, y, from, to, len, rank, oneWay, shapeAt, shape: new Float32Array(shape),
+  return { id: d.id, title: d.name, n, m, x, y, from, to, len, full: len.slice(), rank, oneWay, shapeAt, shape: new Float32Array(shape),
     out: pack(false), in: pack(true), halfW: d.w * 500, halfH: d.h * 500, water: new Float32Array(water), waterTri: new Uint32Array(tri) };
 }
 
@@ -46,4 +46,18 @@ export function nearest(g, px, py) {
   let best = 0, bd = Infinity;
   for (let i = 0; i < g.n; i++) { const dx = g.x[i] - px, dy = g.y[i] - py, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } }
   return best;
+}
+
+// The streets that come within r metres of the line from a to b.
+export function under(g, ax, ay, bx, by, r) {
+  const x0 = Math.min(ax, bx) - r, x1 = Math.max(ax, bx) + r, y0 = Math.min(ay, by) - r, y1 = Math.max(ay, by) + r, { shape, shapeAt } = g, out = [];
+  const far = (px, py, cx, cy, dx, dy) => { const u = dx - cx, v = dy - cy, k = Math.max(0, Math.min(1, ((px - cx) * u + (py - cy) * v) / (u * u + v * v || 1))); return Math.hypot(px - cx - u * k, py - cy - v * k); };
+  const side = (px, py, cx, cy, dx, dy) => Math.sign((dx - cx) * (py - cy) - (dy - cy) * (px - cx));
+  for (let e = 0; e < g.m; e++) for (let k = shapeAt[e]; k < shapeAt[e + 1] - 1; k++) {
+    const cx = shape[k * 2], cy = shape[k * 2 + 1], dx = shape[k * 2 + 2], dy = shape[k * 2 + 3];
+    if ((cx < x0 && dx < x0) || (cx > x1 && dx > x1) || (cy < y0 && dy < y0) || (cy > y1 && dy > y1)) continue;
+    const cross = side(ax, ay, cx, cy, dx, dy) * side(bx, by, cx, cy, dx, dy) < 0 && side(cx, cy, ax, ay, bx, by) * side(dx, dy, ax, ay, bx, by) < 0;
+    if (cross || Math.min(far(ax, ay, cx, cy, dx, dy), far(bx, by, cx, cy, dx, dy), far(cx, cy, ax, ay, bx, by), far(dx, dy, ax, ay, bx, by)) < r) { out.push(e); break; }
+  }
+  return out;
 }

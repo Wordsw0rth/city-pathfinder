@@ -4,7 +4,8 @@
 //   checked  how many junctions the search took out of its queue
 //   waiting  how many entries were left in the queue after each of those, so its peak stands for the memory needed
 //   scans    a log for the animation: junction, side (0 from the start, 1 from the goal), one pair per junction taken out
-// All of them see the same streets, with one-way streets respected.
+// All of them see the same streets, with one-way streets respected. A closed street has an endless length.
+// If nothing leads to the goal, the path is empty and the length endless.
 
 class Heap {                                     // binary heap of (key, node); old entries are skipped, not removed
   constructor() { this.k = []; this.v = []; }
@@ -51,7 +52,7 @@ function breadth(g, s, t) {
   const { at, node, edge } = g.out, via = none(g), seen = new Uint8Array(g.n), q = [s], scans = [], waiting = []; seen[s] = 1;
   for (let i = 0; i < q.length; i++) {
     const v = q[i]; scans.push(v, 0); if (v === t) break;
-    for (let j = at[v]; j < at[v + 1]; j++) if (!seen[node[j]]) { seen[node[j]] = 1; via[node[j]] = edge[j]; q.push(node[j]); }
+    for (let j = at[v]; j < at[v + 1]; j++) if (!seen[node[j]] && g.len[edge[j]] < Infinity) { seen[node[j]] = 1; via[node[j]] = edge[j]; q.push(node[j]); }
     waiting.push(q.length - i - 1);
   }
   return { via, waiting, scans, checked: scans.length / 2 };
@@ -62,7 +63,7 @@ function depth(g, s, t) {
   while (stack.length) {
     const v = stack.pop(), e = how.pop(); if (seen[v]) continue;
     seen[v] = 1; via[v] = e; scans.push(v, 0); if (v === t) break;
-    for (let j = at[v]; j < at[v + 1]; j++) if (!seen[node[j]]) { stack.push(node[j]); how.push(edge[j]); }
+    for (let j = at[v]; j < at[v + 1]; j++) if (!seen[node[j]] && g.len[edge[j]] < Infinity) { stack.push(node[j]); how.push(edge[j]); }
     waiting.push(stack.length);
   }
   return { via, waiting, scans, checked: scans.length / 2 };
@@ -98,7 +99,7 @@ function both(g, s, t, guess) {
     }
     waiting.push(sides[0].q.size + sides[1].q.size); turn = 1 - turn;
   }
-  const path = trace(g, sides[0].via, s, meet).concat(trace(g, sides[1].via, t, meet).reverse().slice(1));
+  const path = meet < 0 ? [] : trace(g, sides[0].via, s, meet).concat(trace(g, sides[1].via, t, meet).reverse().slice(1));
   return { path, waiting, scans, checked: scans.length / 2 };
 }
 
@@ -132,8 +133,8 @@ export const ALGORITHMS = [
 
 export function run(g, alg, s, t) {
   const t0 = performance.now(), r = alg.run(g, s, t), ms = performance.now() - t0;
-  const path = r.path ?? trace(g, r.via, s, t), edges = [];
-  let length = 0;                                 // measured along the path itself, the same way for all
+  const path = r.path ?? (r.via[t] < 0 ? [] : trace(g, r.via, s, t)), edges = [];
+  let length = path.length ? 0 : Infinity;                                 // measured along the path itself, the same way for all
   for (let i = 1; i < path.length; i++) { const v = path[i - 1]; let e = -1; for (let j = g.out.at[v]; j < g.out.at[v + 1]; j++) if (g.out.node[j] === path[i] && (e < 0 || g.len[g.out.edge[j]] < g.len[e])) e = g.out.edge[j]; edges.push(e); length += g.len[e]; }
   for (let i = 1; i < r.waiting.length; i++) if (r.waiting[i] < r.waiting[i - 1]) r.waiting[i] = r.waiting[i - 1];   // the peak so far
   return { path, edges, length, peak: r.waiting, scans: r.scans, checked: r.checked, ms };

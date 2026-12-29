@@ -1,12 +1,18 @@
 # City pathfinder
 
-Watch ten pathfinding algorithms search the real streets of twelve big cities.
+Watch ten pathfinding algorithms search the real streets of sixteen cities.
 
 **[Open it](https://wordsw0rth.github.io/city-pathfinder/)**
 
 ![Dijkstra and A* racing across London](race.gif)
 
-Pick a city and an algorithm, then drag the ring (start) and the diamond (goal) anywhere on the map. **Race** splits the screen and runs two algorithms on the same trip at the same pace. **Copy link** keeps the city, both ends and the algorithms.
+Pick a city and an algorithm, then drag the ring (start) and the diamond (goal) anywhere on the map. **Race** splits the screen and runs two algorithms on the same trip at the same pace. **Copy link** keeps the city, both ends, the algorithms and any closed roads.
+
+- **Step** explores one junction per press. Hold it to keep going, or use the left and right arrow keys.
+- The small slider sets the speed, from 1/16 to 8 times. A click on the number beside it goes back to normal.
+- **Close roads** turns the pointer into a brush: click or drag over roads and intersections to close them, and the search finds a way around. Doing the same over closed roads reopens them, and **Reset roads** reopens them all.
+
+Sixteen cities: Amsterdam, Barcelona, Cairo, Fez, Istanbul, London, Mumbai, New York, Paris, San Francisco, São Paulo, St. Petersburg, Stockholm, Sydney, Tokyo and Venice. In Venice and Fez the search walks, over alleys, steps and bridges, because the old towns have hardly any roads for cars.
 
 ## The algorithms
 
@@ -38,7 +44,7 @@ The animation is slowed down: the real searches take milliseconds. The time for 
 
 - Plain JavaScript and WebGL 2. No libraries, no framework, no build step.
 - A search runs to the end first and logs the order it visited junctions. Each street gets the moment it lights up, and the graphics card compares that with a clock. That is why pausing and scrubbing are instant, even with 87,000 streets.
-- Streets are the ones open to cars, with one-way streets respected. Only junctions that can be reached from each other are kept, so every trip has a route. Distances are in metres, not travel time.
+- Streets are the ones open to cars, with one-way streets respected (in Venice and Fez, the ones open to walkers). Only junctions that can be reached from each other are kept, so every trip has a route until you close roads. Distances are in metres, not travel time.
 
 | File | What is in it |
 | --- | --- |
@@ -49,7 +55,7 @@ The animation is slowed down: the real searches take milliseconds. The time for 
 | `app.js` | Controls, clock and links |
 | `tools/` | Prepares the city files, checks the algorithms, tests the page |
 
-Run it locally with any web server, for example `npx serve`. `npm run check` runs every algorithm on random trips in every city and fails if two exact ones disagree.
+Run it locally with any web server, for example `npx serve`. `npm run check` runs every algorithm on random trips in every city, with and without closed roads, and fails if two exact ones disagree. `tools/hands.mjs` and `tools/roads.mjs` click through the page in a real browser.
 
 To rebuild the maps: `pip install pyarrow numpy scipy "shapely>=2.1"`, then `python tools/fetch.py raw` and `python tools/build.py raw`, with an empty folder `raw`. Cities are listed in `tools/cities.py`.
 

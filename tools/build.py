@@ -6,9 +6,10 @@ import sys, json, math, base64, collections, numpy as np, pyarrow.parquet as pq,
 from shapely.geometry import box as sbox
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
-from cities import CITIES, KX, KY, box
+from cities import CITIES, WALK, CANALS, KX, KY, box
 RAW = sys.argv[1]; ONLY = sys.argv[2:]
 RANK = {"motorway": 0, "trunk": 0, "primary": 1, "secondary": 2, "tertiary": 2, "unclassified": 3, "residential": 3, "living_street": 3}
+FOOT = {**RANK, "pedestrian": 2, "footway": 3, "steps": 3, "path": 3, "service": 3}
 U = 0.5  # coordinates are stored as whole numbers of half metres
 def varint(out, n):
     while n > 127: out.append(n & 127 | 128); n >>= 7
@@ -18,13 +19,13 @@ b64 = lambda b: base64.b64encode(bytes(b)).decode()
 index = []
 for cid, c in CITIES.items():
     if ONLY and cid not in ONLY: continue
-    name, lon0, lat0, W, H = c; kx = KX * 1000 * math.cos(math.radians(lat0)); ky = KY * 1000; hw, hh = W * 500, H * 500
+    name, lon0, lat0, W, H = c; walk = cid in WALK; kinds = FOOT if walk else RANK; fine = 1.5 if walk else 5; kx = KX * 1000 * math.cos(math.radians(lat0)); ky = KY * 1000; hw, hh = W * 500, H * 500
     proj = lambda a: np.column_stack(((a[:, 0] - lon0) * kx, -(a[:, 1] - lat0) * ky))   # y grows southwards, like the screen
     node = {}; pos = []; E = []   # E: [a, b, points, rank, oneway]
     for r in pq.read_table(f"{RAW}/{cid}-segment.parquet").to_pylist():
-        if r["subtype"] != "road" or r["class"] not in RANK: continue
+        if r["subtype"] != "road" or r["class"] not in kinds or walk and r.get("subclass") in ("sidewalk", "crosswalk"): continue
         way = 0
-        for a in r["access_restrictions"] or []:
+        for a in [] if walk else r["access_restrictions"] or []:
             w = a.get("when") or {}
             if a["access_type"] == "denied" and w.get("heading") and not a.get("between") and not w.get("during") and not w.get("vehicle") and (not w.get("mode") or set(w["mode"]) & {"motor_vehicle", "car", "vehicle"}):
                 way = 1 if w["heading"] == "backward" else -1
@@ -45,7 +46,7 @@ for cid, c in CITIES.items():
                 ids.append(node[k])
             pts = [pos[ids[0]], *mid, pos[ids[1]]]
             if way < 0: ids.reverse(); pts.reverse()
-            E.append([ids[0], ids[1], pts, RANK[r["class"]], abs(way)])
+            E.append([ids[0], ids[1], pts, kinds[r["class"]], abs(way)])
     # strongly connected core, so that every start can reach every goal
     def core(E):
         a = [e[0] for e in E] + [e[1] for e in E if not e[4]]; b = [e[1] for e in E] + [e[0] for e in E if not e[4]]
@@ -78,7 +79,7 @@ for cid, c in CITIES.items():
     eb = bytearray(); last = 0; tot = 0; shape = 0
     for a, b, pts, rank, one in E:
         length = float(np.hypot(*np.diff(np.array(pts), axis=0).T).sum()); tot += length
-        simp = list(shapely.LineString(pts).simplify(5).coords)[1:-1]; shape += len(simp)
+        simp = list(shapely.LineString(pts).simplify(fine).coords)[1:-1]; shape += len(simp)
         A, B = new[a], new[b]; varint(eb, A - last); last = A; varint(eb, zig(B - A)); varint(eb, len(simp) * 8 + rank * 2 + one)
         x, y = q(pos[a])
         for p in simp: X, Y = q(p); varint(eb, zig(X - x)); varint(eb, zig(Y - y)); x, y = X, Y
@@ -91,10 +92,11 @@ for cid, c in CITIES.items():
         if "Polygon" not in g.geom_type: continue
         if r["subtype"] == "physical" : continue     # bays and straits lie on top of the sea itself
         g = shapely.make_valid(shapely.transform(g, proj)).intersection(view)
-        if g.area > 4000: polys.append(g)
+        if g.area > (300 if walk else 4000): polys.append(g)
     wb = bytearray(); wt = bytearray(); wn = 0; px = py = prev = 0; seen = {}
     if polys:
-        g = shapely.unary_union(polys).buffer(-9).buffer(9).simplify(8)      # drops ditches and narrow canals
+        thin = CANALS.get(cid, 9)
+        g = shapely.unary_union(polys).buffer(-thin).buffer(thin).simplify(fine * 1.6)      # drops ditches and narrow canals
         for t in shapely.constrained_delaunay_triangles(shapely.make_valid(g).buffer(0)).geoms:
             v = [q(c) for c in t.exterior.coords[:3]]
             for c in v:

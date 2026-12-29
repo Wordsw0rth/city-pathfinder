@@ -1,9 +1,9 @@
-import { unpack, nearest } from "./graph.js";
+import { unpack, nearest, under } from "./graph.js";
 import { ALGORITHMS, run, landmarks } from "./search.js";
-import { createMap } from "./map.js";
+import { createMap, SHUT } from "./map.js";
 import { createSound } from "./sound.js";
 
-const CITIES = [["barcelona", "Barcelona"], ["cairo", "Cairo"], ["istanbul", "Istanbul"], ["london", "London"], ["mumbai", "Mumbai"], ["new-york", "New York"], ["paris", "Paris"], ["san-francisco", "San Francisco"], ["sao-paulo", "São Paulo"], ["stockholm", "Stockholm"], ["sydney", "Sydney"], ["tokyo", "Tokyo"]];
+const CITIES = [["amsterdam", "Amsterdam"], ["barcelona", "Barcelona"], ["cairo", "Cairo"], ["fez", "Fez"], ["istanbul", "Istanbul"], ["london", "London"], ["mumbai", "Mumbai"], ["new-york", "New York"], ["paris", "Paris"], ["san-francisco", "San Francisco"], ["sao-paulo", "São Paulo"], ["saint-petersburg", "St. Petersburg"], ["stockholm", "Stockholm"], ["sydney", "Sydney"], ["tokyo", "Tokyo"], ["venice", "Venice"]];
 const $ = (id) => document.getElementById(id), canvas = $("map"), still = matchMedia("(prefers-reduced-motion: reduce)");
 const kept = (() => { try { return JSON.parse(localStorage.getItem("city-pathfinder")) ?? {}; } catch { return {}; } })();
 const keep = () => { try { localStorage.setItem("city-pathfinder", JSON.stringify({ city: cityId, algs: views.map((v) => v.alg.id), speed, loud })); } catch {} };
@@ -11,14 +11,15 @@ const whole = (n) => Math.round(n).toLocaleString("en"), km = (m) => (m < 99950 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255), find = (id, or) => ALGORITHMS.find((a) => a.id === id) ?? ALGORITHMS.find((a) => a.id === or);
 
 const map = createMap(canvas), cam = { x: 0, y: 0 }, DRAW = 1.1;                   // DRAW: seconds the finished route takes to appear
-let g = null, cityId = null, start = 0, goal = 0, race = false, speed = [.5, 1, 2, 4].includes(kept.speed) ? kept.speed : 1;
+let g = null, cityId = null, start = 0, goal = 0, race = false, speed = kept.speed >= 1 / 16 && kept.speed <= 8 ? kept.speed : 1;
 let clock = 0, playing = false, finish = 1, scale = .05, px = 1, dirty = true, drag = null, best = null, hidden = false, sound = null, loud = kept.loud !== false;   // hidden: an end is being moved, so nothing of the search shows
+let stepping = false, count = 0, closing = false, shut = new Set();                  // stepping: count junctions are explored, one press at a time. shut: the closed streets
 
 // ---------- the one or two maps, each with its own algorithm ----------
 const views = ["dijkstra", "astar"].map((d, i) => {
   const el = document.createElement("section"); el.className = "view";
-  el.innerHTML = `<header><div class="pick"><select aria-label="Algorithm"></select><button class="info" aria-label="How it works" aria-expanded="false"><i>i</i></button></div><p class="stats">${Object.entries({ length: "Length of the route", ratio: "Compared with the true shortest route", time: "Time the search took in this browser", queue: "The most junctions waiting to be explored at once, a measure of memory", route: "Junctions along the route", efficient: "Junctions on the shortest route, as a share of the junctions explored. 100% would be exploring nothing but the route", checked: "Junctions the search explored to find the route" }).map(([k, t]) => `<span class="${k}" title="${t}">${k === "checked" ? "<b></b><em> junctions</em> explored" : ""}</span>`).join("")}</p><div class="about" role="status" hidden></div></header><div class="area"><button class="pin" aria-label="Start. Drag it, or use the arrow keys"><i></i></button><button class="pin goal" aria-label="Goal. Drag it, or use the arrow keys"><i></i></button></div>`;
-  const v = { i, el, alg: find(kept.algs?.[i], d), pick: el.querySelector("select"), info: el.querySelector(".info"), about: el.querySelector(".about"), stats: Object.fromEntries([...el.querySelectorAll(".stats span")].map((s) => [s.className, s])), area: el.querySelector(".area"), pins: [...el.querySelectorAll(".pin")], box: { x: 0, y: 0, w: 1, h: 1 }, ripples: [], result: null, time: 1, rate: 1, found: false };
+  el.innerHTML = `<header><div class="pick"><select aria-label="Algorithm"></select><button class="info" aria-label="How it works" aria-expanded="false"><i>i</i></button></div><p class="stats">${Object.entries({ length: "Length of the route", ratio: "Compared with the true shortest route", time: "Time the search took in this browser", queue: "The most junctions waiting to be explored at once, a measure of memory", route: "Junctions along the route", efficient: "Junctions on the shortest route, as a share of the junctions explored. 100% would be exploring nothing but the route", checked: "Junctions the search explored to find the route" }).map(([k, t]) => `<span class="${k}" title="${t}">${k === "checked" ? "<b></b><em> junctions</em> explored" : ""}</span>`).join("")}</p><div class="about" role="status" hidden></div></header><div class="area"><i class="now" hidden></i><button class="pin" aria-label="Start. Drag it, or use the arrow keys"><i></i></button><button class="pin goal" aria-label="Goal. Drag it, or use the arrow keys"><i></i></button></div>`;
+  const v = { i, el, alg: find(kept.algs?.[i], d), pick: el.querySelector("select"), info: el.querySelector(".info"), about: el.querySelector(".about"), stats: Object.fromEntries([...el.querySelectorAll(".stats span")].map((s) => [s.className, s])), area: el.querySelector(".area"), now: el.querySelector(".now"), pins: [...el.querySelectorAll(".pin")], box: { x: 0, y: 0, w: 1, h: 1 }, ripples: [], result: null, time: 1, rate: 1, found: false };
   for (const a of ALGORITHMS) v.pick.add(new Option(a.name, a.id)); v.pick.value = v.alg.id;
   v.pick.onchange = () => { v.alg = find(v.pick.value); explain(v, !v.about.hidden); keep(); show(true); }; v.info.onclick = () => explain(v, v.about.hidden); hands(v); return v;
 });
@@ -28,7 +29,7 @@ const shown = () => (race ? views : views.slice(0, 1));
 function solve(v, timed) { let r = run(g, v.alg, start, goal); if (timed) for (let i = 0; i < 4 && r.ms < 40; i++) r.ms = Math.min(r.ms, run(g, v.alg, start, goal).ms); return r; }
 
 function show(play) {
-  if (!g) return; const on = shown(); for (const v of on) v.result = solve(v, play);
+  if (!g) return; stepping = false; const on = shown(); for (const v of on) v.result = solve(v, play);
   // Alone, a small search is slowed down enough to follow. In a race both check junctions at the same pace, so the smaller search wins.
   best = on.find((v) => v.alg.exact)?.result ?? run(g, ALGORITHMS[0], start, goal);       // the true shortest, to compare with
   const time = (n) => 2 + 6.5 * Math.sqrt(Math.min(1, n / g.n)), most = Math.max(...on.map((v) => v.result.checked)), tempo = most / time(most);
@@ -36,7 +37,7 @@ function show(play) {
   finish = Math.max(...on.map((v) => v.time)) + DRAW; begin(play); if (play) mark();
 }
 function begin(play) {
-  hidden = false; playing = play && !still.matches; clock = playing ? 0 : finish; dirty = true;
+  unstep(); hidden = false; playing = play && !still.matches; clock = playing ? 0 : finish; dirty = true;
   if (playing) for (const v of shown()) { v.found = false; v.ripples = []; ripple(v, start); if (v.alg.id.startsWith("two-way")) ripple(v, goal); }
 }
 const ripple = (v, n, strength = 1) => { if (!still.matches) v.ripples.push({ x: g.x[n], y: g.y[n], age: 0, strength, radius: 0, power: strength }); };
@@ -50,11 +51,11 @@ function close(v) {
 function lay(v) {
   const r = v.result, total = r.checked, from = new Float32Array(g.m).fill(1e9), to = new Float32Array(g.m).fill(1e9), again = new Float32Array(g.m).fill(-1), first = [new Float64Array(g.n).fill(-1), new Float64Array(g.n).fill(-1)];
   for (let i = 0; i < total; i++) { const n = r.scans[i * 2], s = first[r.scans[i * 2 + 1]]; if (s[n] < 0) s[n] = i; }
-  const lo = v.rate * .1, hi = v.rate * .5, repeats = v.alg.id === "bellman";
+  const lo = stepping ? .5 : v.rate * .1, hi = stepping ? .5 : v.rate * .5, repeats = v.alg.id === "bellman";
   for (let i = 0; i < total; i++) {
     const n = r.scans[i * 2], side = r.scans[i * 2 + 1], net = side ? g.in : g.out;
     for (let j = net.at[n]; j < net.at[n + 1]; j++) {
-      const e = net.edge[j]; if (from[e] < 1e9) { if (repeats) again[e] = i; continue; }
+      const e = net.edge[j]; if (g.len[e] === Infinity) continue; if (from[e] < 1e9) { if (repeats) again[e] = i; continue; }
       const later = first[side][net.node[j]], t = i + Math.min(hi, Math.max(lo, later > i ? later - i : lo));
       if (g.from[e] === n) { from[e] = i; to[e] = t; } else { from[e] = t; to[e] = i; }
     }
@@ -62,25 +63,46 @@ function lay(v) {
   map.setSearch(v.i, from, to, again); map.setPath(v.i, r.path, r.edges, total, total + DRAW * v.rate);
 }
 // Puts an end somewhere and clears the map; show() then starts the search.
-function put(which, n) { if (n === start || n === goal) return false; if (which) goal = n; else start = n; hidden = true; playing = false; clock = 0; for (const v of views) v.ripples = []; return dirty = true; }
+function put(which, n) { if (n === start || n === goal) return false; if (which) goal = n; else start = n; hidden = true; playing = stepping = false; clock = 0; for (const v of views) v.ripples = []; return dirty = true; }
 
-// ---------- the link: #city-start-goal-algorithm, or #city-start-goal-first-vs-second for a race ----------
-function mark() { try { history.replaceState(null, "", `#${cityId}-${start}-${goal}-${shown().map((v) => v.alg.id).join("-vs-")}`); } catch {} }
+// ---------- one junction at a time ----------
+function next(back) {
+  if (!g) return; if (hidden) show(true); const on = shown(), most = Math.max(...on.map((v) => v.result.checked));
+  if (!stepping) {
+    count = clock >= finish ? 0 : Math.min(most, Math.floor(clock * Math.max(...on.map((v) => v.rate)))); stepping = true; for (const v of on) { v.ripples = []; lay(v); }
+    if (count < 40) { cam.x = g.x[start]; cam.y = g.y[start]; scale = Math.max(scale, .5); hold(); }        // close enough to see single streets
+  }
+  playing = false; dirty = true; count = Math.max(1, Math.min(most, count + (back ? -1 : 1))); clock = count >= most ? finish : count / most * (finish - DRAW);
+  for (const v of on) { const done = count >= v.result.checked; if (done && !v.found && loud && v.result.path.length) sound?.arrive(v.i, on.length, sound.now?.()); v.found = done; }
+  if (count >= most) { pressed = null; stepping = false; for (const v of on) lay(v); playing = !still.matches; return; }
+  // Steps back when the search leaves the picture.
+  const { w, h } = size(), out = () => on.some((v) => { if (v.found) return false; const n = v.result.scans[count * 2 - 2]; return Math.abs(g.x[n] - cam.x) * scale > w / 2 - 20 || Math.abs(g.y[n] - cam.y) * scale > h / 2 - 20; });
+  for (let i = 0; i < 20 && out(); i++) zoom(1 / 1.2);
+}
+function unstep() { if (!stepping) return; stepping = false; for (const v of shown()) lay(v); both(); dirty = true; }
+
+// ---------- closed streets ----------
+function shutting() { for (let e = 0; e < g.m; e++) g.len[e] = shut.has(e) ? Infinity : g.full[e]; map.setShut(shut); map.setHint([]); $("reopen").hidden = !shut.size; dirty = true; }
+function setClosing(on) { closing = on; $("close").setAttribute("aria-pressed", on); $("views").classList.toggle("closing", on); if (g) { map.setHint([]); dirty = true; } }
+
+// ---------- the link: #city-start-goal-algorithm, or #city-start-goal-first-vs-second for a race, then ~ and the closed streets ----------
+function mark() { try { history.replaceState(null, "", `#${cityId}-${start}-${goal}-${shown().map((v) => v.alg.id).join("-vs-")}${pack()}`); } catch {} }
+const pack = () => { let last = 0; return shut.size ? "~" + [...shut].sort((a, b) => a - b).map((e) => { const d = e - last; last = e; return d.toString(36); }).join(".") : ""; };
 function read() {
-  const [, city, a, b, algs] = location.hash.match(/^#([a-z-]+?)(?:-(\d+)-(\d+)-([a-z-]+))?$/) ?? []; if (!CITIES.some((c) => c[0] === city)) return null;
-  const ids = algs?.split("-vs-") ?? []; return { city, ends: a && [+a, +b], algs: ids.length && ids.length < 3 && ids.every((i) => ALGORITHMS.some((x) => x.id === i)) ? ids : null };
+  const [, city, a, b, algs, closed] = location.hash.match(/^#([a-z-]+?)(?:-(\d+)-(\d+)-([a-z-]+)(?:~([a-z0-9.]+))?)?$/) ?? []; if (!CITIES.some((c) => c[0] === city)) return null;
+  const ids = algs?.split("-vs-") ?? []; let last = 0; return { city, shut: closed?.split(".").map((d) => (last += parseInt(d, 36))) ?? [], ends: a && [+a, +b], algs: ids.length && ids.length < 3 && ids.every((i) => ALGORITHMS.some((x) => x.id === i)) ? ids : null };
 }
 function use(link) { if (link?.algs) { link.algs.forEach((id, i) => { views[i].alg = find(id); views[i].pick.value = id; explain(views[i], !views[i].about.hidden); }); setRace(link.algs.length > 1); } }
 
 // ---------- cities ----------
-async function open(id, ends) {
+async function open(id, ends, closed = []) {
   const mine = open.now = Symbol(), said = $("wait"), title = CITIES.find((c) => c[0] === id)[1]; g = null; playing = false; cityId = id; $("city").value = id; said.hidden = false; said.textContent = "Loading " + title; for (const v of views) v.pins.forEach((p) => (p.hidden = true)); dirty = true;
   try {
     const res = await fetch(`cities/${id}.json`); if (!res.ok) throw new Error(res.status);
     const parts = [], rd = res.body.getReader(); let got = 0;
     for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; if (mine === open.now) said.textContent = `Loading ${title}, ${whole(got / 1024)} KB`; }
     const data = JSON.parse(await new Blob(parts).text()); if (mine !== open.now) return;
-    const city = unpack(data); landmarks(city); map.setCity(city); g = city;
+    const city = unpack(data); landmarks(city); map.setCity(city); g = city; shut = new Set(closed.filter((e) => e < g.m)); shutting();
   } catch (e) { if (mine === open.now) { said.textContent = `Could not load ${title}. Pick it again to retry.`; $("city").selectedIndex = -1; console.error(e); } return; }
   said.hidden = true; for (const v of views) v.pins.forEach((p) => (p.hidden = false)); resize(); cover(); const [vx, vy] = seen(); start = nearest(g, -vx * .55, vy * .5); goal = nearest(g, vx * .55, -vy * .5);
   if (ends && ends[0] !== ends[1] && ends.every((n) => n < g.n)) { [start, goal] = ends; both(); } keep(); show(true);
@@ -104,10 +126,10 @@ const ratio = (r) => (r < 1.0005 ? "shortest" : r < 2 ? `${((r - 1) * 100).toFix
 const share = (f) => { const p = Math.min(100, f * 100); return `${p.toFixed(p < .095 ? 2 : p < 9.95 ? 1 : 0)}% efficient`; };
 function tell(v, s) { for (const k of ["length", "ratio", "time", "route", "efficient"]) say(v.stats[k], s[k] ?? ""); say(v.stats.queue, `queue ${whole(s.queue ?? 0)}`); say(v.stats.checked.firstChild, whole(s.checked ?? 0)); }
 function step(dt) {
-  if (playing) { clock += dt * speed; if (clock >= finish + 9) playing = false; }
-  let busy = false;
+  if (playing) { clock += dt * (clock < finish ? speed : 1); if (clock > finish + 60) clock -= 20 / .55; }      // the pulse along the found route goes on until something new starts; .55 is its beat in map.js
+  let busy = false; if (pressed) { pressed.t += dt; while (pressed.t > .35) { pressed.t -= 1 / (10 * speed); pressed.ran = true; next(); } }
   for (const v of shown()) {
-    if (playing && !v.found && clock >= v.time) { v.found = true; ripple(v, goal, .9); if (loud) sound?.arrive(v.i, shown().length, sound.now?.()); }
+    if (playing && !v.found && clock >= v.time) { v.found = true; if (!v.result.path.length) continue; ripple(v, goal, .9); if (loud) sound?.arrive(v.i, shown().length, sound.now?.()); }
     for (const r of v.ripples) { r.age += dt; r.radius = r.age * 320; r.power = r.strength * Math.exp(-r.age * 1.7); } v.ripples = v.ripples.filter((r) => r.age < 2.5); busy ||= v.ripples.length > 0;
   }
   sound?.play(shown().map((v) => (loud && g && playing && clock < v.time ? v.near[Math.floor(clock / v.time * v.result.checked)] : null)), sound.now?.());
@@ -115,28 +137,38 @@ function step(dt) {
   for (const v of shown()) {
     const look = { box: v.box, cam, scale, px, now: -1, rate: 1, total: 1, dim: 1, colour: rgb(v.alg.colour), ripples: v.ripples, calm: true };
     if (g) [start, goal].forEach((n, k) => (v.pins[k].style.transform = `translate(${(g.x[n] - cam.x) * scale + v.box.w / 2}px,${(g.y[n] - cam.y) * scale + v.box.h / 2}px)`));
-    if (!g || hidden) { map.draw(v.i, { ...look, ripples: [] }); tell(v, {}); continue; }
-    const after = clock - v.time, r = v.result; map.draw(v.i, { ...look, now: clock * v.rate, rate: v.rate, total: r.checked, dim: 1 - .42 * Math.max(0, Math.min(1, after / .8)), calm: still.matches || (!playing && clock >= finish) });
-    const n = Math.round(Math.min(1, clock / v.time) * r.checked), run = { checked: n, queue: r.peak[Math.min(n, r.peak.length) - 1] };
-    tell(v, after < 0 ? run : { ...run, length: km(r.length), ratio: ratio(r.length / best.length), time: ms(r.ms), route: `${whole(r.path.length)} on route`, efficient: share(best.path.length / r.checked) });
+    if (!g || hidden) { map.draw(v.i, { ...look, ripples: [] }); tell(v, {}); v.now.hidden = true; continue; }
+    const r = v.result, done = stepping && count >= r.checked, after = stepping ? (done ? 9 : -1) : clock - v.time, one = stepping && !done;
+    if (v.now.hidden === one) v.now.hidden = !one; if (one) { const k = r.scans[count * 2 - 2]; v.now.style.transform = `translate(${(g.x[k] - cam.x) * scale + v.box.w / 2}px,${(g.y[k] - cam.y) * scale + v.box.h / 2}px)`; }
+    map.draw(v.i, { ...look, now: done ? r.checked + DRAW * v.rate + 1 : stepping ? count : clock * v.rate, rate: stepping ? 5 : v.rate, total: r.checked, dim: 1 - .42 * Math.max(0, Math.min(1, after / .8)), calm: still.matches || stepping || (!playing && clock >= finish) });
+    const n = stepping ? Math.min(count, r.checked) : Math.round(Math.min(1, clock / v.time) * r.checked), run = { checked: n, queue: r.peak[Math.min(n, r.peak.length) - 1] };
+    tell(v, after < 0 ? run : !r.path.length ? { ...run, length: "no way through", time: ms(r.ms) } : { ...run, length: km(r.length), ratio: ratio(r.length / best.length), time: ms(r.ms), route: `${whole(r.path.length)} on route`, efficient: share(best.path.length / r.checked) });
   }
   const at = g ? Math.min(1, clock / finish) : 0, label = playing && clock < finish ? "Pause" : clock >= finish ? "Play again" : "Play"; $("seek").value = at * 1000; $("seek").style.setProperty("--at", at * 100 + "%");
   if ($("play").ariaLabel !== label) { $("play").ariaLabel = label; $("play-icon").setAttribute("d", label === "Pause" ? "M6 4h4v16H6zM14 4h4v16h-4z" : label === "Play" ? "M7 4l13 8-13 8z" : "M12 5V1L6 6l6 5V7.5a5.5 5.5 0 1 1-5.5 5.5H4a8 8 0 1 0 8-8z"); }
 }
-let last = 0; const frame = (t) => { if (!globalThis.pathfinder.manual) step(Math.min(.05, (t - last) / 1000 || 0)); last = t; requestAnimationFrame(frame); };
+let last = 0, skip = false; const frame = (t) => { if (playing && clock > finish + 2 && (skip = !skip)) return requestAnimationFrame(frame);      // the pulse alone needs only half the pictures, which spares the battery
+  if (!globalThis.pathfinder.manual) step(Math.min(.05, (t - last) / 1000 || 0)); last = t; requestAnimationFrame(frame); };
 
 // ---------- hands: drag the map, drag an end, tap to move the nearest end, wheel or pinch to zoom ----------
 function hands(v) {
   const fingers = new Map(), at = (e) => { const r = v.area.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, spot = ([x, y]) => nearest(g, cam.x + (x - v.box.w / 2) / scale, cam.y + (y - v.box.h / 2) / scale);
   const place = (n) => [(g.x[n] - cam.x) * scale + v.box.w / 2, (g.y[n] - cam.y) * scale + v.box.h / 2], off = (n, p) => { const q = place(n); return Math.hypot(q[0] - p[0], q[1] - p[1]); };
-  v.area.addEventListener("pointerdown", (e) => { if (!g || e.button) return; v.area.setPointerCapture(e.pointerId); fingers.set(e.pointerId, at(e)); drag = fingers.size === 1 ? { from: at(e) } : { moved: true }; });
+  // Closing roads: the pointer is a small brush, and everything it touches closes when it lifts. If all it touches first is closed already, it reopens.
+  const real = ([x, y]) => [cam.x + (x - v.box.w / 2) / scale, cam.y + (y - v.box.h / 2) / scale];
+  const brush = (a, b, e) => { const s = under(g, ...real(a), ...real(b), (e.pointerType === "touch" ? 14 : 8) / scale), d = drag?.brush ?? { all: new Set() }; if (d.open == null && s.length) d.open = s.every((k) => shut.has(k)); for (const k of s) if (shut.has(k) === d.open) d.all.add(k); map.setHint(d.all, d.open ? [.62, .64, .68] : [1, .36, .28]); dirty = true; };
+  v.area.addEventListener("pointerdown", (e) => { if (!g || e.button) return; v.area.setPointerCapture(e.pointerId); fingers.set(e.pointerId, at(e)); if (drag?.brush) map.setHint([]); drag = fingers.size === 1 ? (closing ? { brush: { all: new Set(), open: null } } : { from: at(e) }) : { moved: true }; if (drag.brush) brush(at(e), at(e), e); });
+  v.area.addEventListener("pointerleave", () => { if (g && closing && !drag) { map.setHint([]); dirty = true; } });
   v.area.addEventListener("pointermove", (e) => {
-    const was = fingers.get(e.pointerId); if (!was || !g || !drag) return; const now = at(e);
+    const was = fingers.get(e.pointerId), now = at(e); if (g && closing && !drag && e.pointerType !== "touch") brush(now, now, e); if (!was || !g || !drag) return;
+    if (drag.brush) { brush(was, now, e); fingers.set(e.pointerId, now); return; }
     if (fingers.size === 1) { if (!drag.moved && Math.hypot(now[0] - drag.from[0], now[1] - drag.from[1]) < 6) return; drag.moved = true; v.area.classList.add("drag"); cam.x -= (now[0] - was[0]) / scale; cam.y -= (now[1] - was[1]) / scale; hold(); }
     else { const o = [...fingers].find(([k]) => k !== e.pointerId)[1], d0 = Math.hypot(was[0] - o[0], was[1] - o[1]), d1 = Math.hypot(now[0] - o[0], now[1] - o[1]); cam.x -= (now[0] - was[0]) / 2 / scale; cam.y -= (now[1] - was[1]) / 2 / scale; zoom(d1 / (d0 || 1), (now[0] + o[0]) / 2, (now[1] + o[1]) / 2); }
     fingers.set(e.pointerId, now);
   });
-  const lift = (e) => { if (!fingers.delete(e.pointerId)) return; v.area.classList.remove("drag"); const tap = e.type === "pointerup" && drag && !drag.moved && g; if (!fingers.size) drag = null; if (tap) { const p = at(e); if (put(off(start, p) < off(goal, p) ? 0 : 1, spot(p))) show(true); } };
+  const lift = (e) => { if (!fingers.delete(e.pointerId)) return; v.area.classList.remove("drag");
+    if (drag?.brush) { const { all, open } = drag.brush; drag = null; if (g && e.type === "pointerup" && all.size) { for (const k of all) open ? shut.delete(k) : shut.add(k); shutting(); show(true); } else if (g) { map.setHint([]); dirty = true; } return; }
+    const tap = e.type === "pointerup" && drag && !drag.moved && g; if (!fingers.size) drag = null; if (tap) { const p = at(e); if (put(off(start, p) < off(goal, p) ? 0 : 1, spot(p))) show(true); } };
   v.area.addEventListener("pointerup", lift); v.area.addEventListener("pointercancel", lift);
   v.area.addEventListener("wheel", (e) => { e.preventDefault(); if (g) zoom(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0016)), ...at(e)); }, { passive: false });
   v.pins.forEach((pin, which) => {
@@ -156,21 +188,26 @@ $("random").onclick = () => {
 };
 function setRace(on) { race = on; $("race").setAttribute("aria-pressed", on); $("main").classList.toggle("race", on); $("views").replaceChildren(...shown().map((v) => v.el)); resize(); if (g) { both(); show(true); } }
 $("race").onclick = () => setRace(!race);
-function toggle() { if (!g) return; if (hidden) show(true); else if (clock >= finish) begin(true); else playing = !playing; dirty = true; }
+function toggle() { if (!g) return; if (stepping && clock < finish) unstep(); if (hidden) show(true); else if (clock >= finish) begin(true); else playing = !playing; dirty = true; }
 $("play").onclick = toggle;
-$("seek").addEventListener("input", (e) => { if (!g || hidden) return; playing = false; clock = e.target.value / 1000 * finish; for (const v of shown()) { v.found = clock >= v.time; v.ripples = []; } dirty = true; });
+$("seek").addEventListener("input", (e) => { if (!g || hidden) return; unstep(); playing = false; clock = e.target.value / 1000 * finish; for (const v of shown()) { v.found = clock >= v.time; v.ripples = []; } playing = clock >= finish && !still.matches; dirty = true; });
 // Browsers allow sound only after a click, tap or key, so it starts with the first one.
 let ctx = null; const wake = () => { if (!loud || !window.AudioContext) return; if (!ctx) { ctx = new AudioContext(); sound = createSound(ctx); } if (ctx.state === "suspended") ctx.resume(); };
 for (const e of ["pointerup", "keydown"]) addEventListener(e, wake);
 document.addEventListener("visibilitychange", () => { if (ctx) document.hidden ? ctx.suspend() : loud && ctx.resume(); });
 $("sound").setAttribute("aria-pressed", loud); $("sound").onclick = () => { loud = !loud; $("sound").setAttribute("aria-pressed", loud); if (loud) wake(); keep(); };
-const pace = () => { $("speed").textContent = (speed === .5 ? "½" : speed) + "×"; $("speed").ariaLabel = `Speed ${speed} times`; };
-$("speed").onclick = () => { speed = speed === 4 ? .5 : speed * 2; pace(); keep(); };
-addEventListener("keydown", (e) => { if (e.ctrlKey || e.metaKey || !g) return; if (e.key === " " && !/^(BUTTON|SELECT)$/.test(document.activeElement?.tagName)) { e.preventDefault(); toggle(); } else if (e.key === "+" || e.key === "=") zoom(1.4); else if (e.key === "-") zoom(1 / 1.4); });
+const pace = () => { $("speed").value = Math.log2(speed); $("speed").style.setProperty("--at", (Math.log2(speed) + 4) / 7 * 100 + "%"); $("normal").textContent = +speed.toFixed(speed < 1 ? 2 : 1) + "×"; };
+$("speed").oninput = (e) => { speed = 2 ** e.target.value; pace(); keep(); }; $("normal").onclick = () => { speed = 1; pace(); keep(); };
+// Step: a press explores one junction, holding it goes on by itself, faster with the speed slider.
+let pressed = null, ran = false; $("step").onpointerdown = (e) => { if (!e.button) pressed = { t: 0 }; };
+for (const e of ["pointerup", "pointercancel"]) addEventListener(e, () => { ran = !!pressed?.ran; pressed = null; });
+$("step").onclick = () => { if (!ran) next(); ran = false; }; $("step").oncontextmenu = (e) => e.preventDefault();
+$("close").onclick = () => setClosing(!closing); $("reopen").onclick = () => { if (!g) return; shut.clear(); shutting(); show(true); };
+addEventListener("keydown", (e) => { if (e.ctrlKey || e.metaKey || !g) return; if (e.key === " " && !/^(BUTTON|SELECT)$/.test(document.activeElement?.tagName)) { e.preventDefault(); toggle(); } else if (/^Arrow(Left|Right)$/.test(e.key) && !e.defaultPrevented && !/^(INPUT|SELECT)$/.test(document.activeElement?.tagName)) next(e.key === "ArrowLeft"); else if (e.key === "+" || e.key === "=") zoom(1.4); else if (e.key === "-") zoom(1 / 1.4); });
 
 for (const [id, n] of CITIES) $("city").add(new Option(n, id));
 $("city").onchange = (e) => open(e.target.value);
-addEventListener("hashchange", () => { const link = read(); if (link) { g = null; use(link); open(link.city, link.ends); } });
+addEventListener("hashchange", () => { const link = read(); if (link) { g = null; use(link); open(link.city, link.ends, link.shut); } });
 $("link").hidden = window.top !== window;        // inside another page the address isn't ours to copy
 $("link").onclick = async () => { mark(); try { await navigator.clipboard.writeText(location.href); $("link").textContent = "Copied"; } catch { $("link").textContent = "It's in the address bar"; } clearTimeout($("link").t); $("link").t = setTimeout(() => ($("link").textContent = "Copy link"), 1600); };
 canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); $("wait").hidden = false; $("wait").textContent = "The graphics stopped. Reload the page to go on."; });
@@ -178,9 +215,12 @@ canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); $("wait
 // For the tools that take pictures: manual stops the page's own clock, and step moves it by hand.
 // The few words on how an algorithm works. Each stays open until its own button is pressed again, so a race can show both.
 function explain(v, open) { v.about.hidden = !open; v.info.ariaExpanded = open; v.about.replaceChildren(); if (open) for (const s of [v.alg.about, v.alg.gives]) v.about.append(Object.assign(document.createElement("p"), { textContent: s })); }
-addEventListener("keydown", (e) => { if (e.key === "Escape") for (const v of views) explain(v, false); });
+addEventListener("keydown", (e) => { if (e.key === "Escape") { for (const v of views) explain(v, false); setClosing(false); } });
 // The outline that shows where the keyboard is appears only for someone moving around with Tab.
 addEventListener("keydown", (e) => { if (e.key === "Tab") document.documentElement.classList.add("tab"); }, true); addEventListener("pointerdown", () => document.documentElement.classList.remove("tab"), true);
-globalThis.pathfinder = { manual: false, step, sing(s) { sound = s; loud = true; }, createSound, get state() { return { ready: !!g, cityId, race, hidden, clock, finish, playing, scale, start, goal, cam: { ...cam }, views: shown().map((v) => ({ alg: v.alg.id, checked: v.result?.checked, length: v.result?.length, time: v.time, ripples: v.ripples.length, box: v.box, peak: v.result?.peak.at(-1) })) }; } };
+// where: a junction's place in the first map. around: the streets that touch a junction, written as in the link.
+globalThis.pathfinder = { manual: false, where: (n) => [(g.x[n] - cam.x) * scale + size().w / 2, (g.y[n] - cam.y) * scale + size().h / 2],
+  around: (n) => { let last = 0; return Array.from({ length: g.m }, (_, e) => e).filter((e) => g.from[e] === n || g.to[e] === n).map((e) => { const d = e - last; last = e; return d.toString(36); }).join("."); },
+  step, sing(s) { sound = s; loud = true; }, createSound, get state() { return { ready: !!g, cityId, race, hidden, clock, finish, playing, scale, start, goal, stepping, count, closing, shut: [...shut], speed, cam: { ...cam }, views: shown().map((v) => ({ alg: v.alg.id, checked: v.result?.checked, length: v.result?.length, path: v.result?.path, time: v.time, ripples: v.ripples.length, box: v.box, peak: v.result?.peak.at(-1) })) }; } };
 setRace(false); pace(); const sizes = new ResizeObserver(() => { resize(); hold(); }); sizes.observe($("views")); for (const v of views) sizes.observe(v.area);
-if (map) { requestAnimationFrame(frame); const link = read(); use(link); open(link?.city ?? (CITIES.some((c) => c[0] === kept.city) ? kept.city : "london"), link?.ends); } else $("wait").textContent = "This browser has no WebGL 2, which the map needs.";
+if (map) { requestAnimationFrame(frame); const link = read(); use(link); open(link?.city ?? (CITIES.some((c) => c[0] === kept.city) ? kept.city : "london"), link?.ends, link?.shut); } else $("wait").textContent = "This browser has no WebGL 2, which the map needs.";

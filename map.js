@@ -19,9 +19,9 @@ uniform int uPass; uniform float uNow;
 out float vAcross, vAlong, vLong, vHalf, vTime, vAgain, vLit, vRank;
 void main() {
   vRank = aRank; vAgain = aRun.z;
-  float zoom = clamp(uScale / uPx * 6., .55, 6.), w = (uPass == 2 ? 2.4 + zoom * .5 : (aRank < .5 ? 1.15 : aRank < 1.5 ? .95 : aRank < 2.5 ? .7 : .5) * (.55 + zoom * .55)) * uPx;
-  float halo = uPass == 0 ? 1. : (uPass == 1 ? 1. : uPass == 2 ? 13. : 7.) * uPx;
-  if (uPass > 0 && uNow < min(aRun.x, aRun.y)) { gl_Position = vec4(2., 2., 2., 1.); return; }
+  float zoom = clamp(uScale / uPx * 6., .55, 6.), w = (uPass == 2 ? 2.4 + zoom * .5 : (aRank < .5 ? 1.15 : aRank < 1.5 ? .95 : aRank < 2.5 ? .7 : .5) * (.55 + zoom * .55) + (uPass == 4 ? .5 : 0.)) * uPx;
+  float halo = uPass == 0 ? 1. : (uPass == 2 ? 13. : uPass == 3 ? 7. : 1.) * uPx;
+  if (uPass > 0 && uPass < 4 && uNow < min(aRun.x, aRun.y)) { gl_Position = vec4(2., 2., 2., 1.); return; }
   float la, lb; vec2 a = place(aSeg.xy, la), b = place(aSeg.zw, lb), d = b - a; float l = length(d); d = l > 1e-4 ? d / l : vec2(1., 0.);
   float ext = w + halo, at = mix(-ext, l + ext, aCorner.x), part = l > 1e-4 ? at / l : 0.; vec2 p = a + d * at;      // room for round ends
   vAlong = at; vLong = l; vTime = mix(aRun.x, aRun.y, clamp(part, 0., 1.)); vHalf = w; vAcross = aCorner.y * ext; vLit = mix(la, lb, aCorner.x);
@@ -36,6 +36,7 @@ void main() {
     float g = vRank < .5 ? .34 : vRank < 1.5 ? .29 : vRank < 2.5 ? .225 : .165;
     vec3 c = vec3(g, g * 1.02, g * 1.06) + mix(uColour, vec3(1.), .35) * vLit * .09; o = vec4(c, core); return;
   }
+  if (uPass == 4) { o = vec4(uColour, core); return; }      // closed, or about to change
   float age = (uNow - vTime) / uRate; if (age < 0.) discard;
   if (uPass != 2) {     // 1: the street itself, 3: the glow around it
     float again = (uNow - vAgain) / uRate, heat = exp(-age * 4.5) + (again > 0. && vAgain > vTime ? .55 * exp(-again * 4.) : 0.);
@@ -50,6 +51,7 @@ void main() {
   o = vec4(max(mix(uColour, vec3(1.), .82 + .18 * run) * core, uColour * glow), 1.);
 }`];
 
+export const SHUT = [.56, .17, .14];
 export function createMap(canvas) {
   const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" }); if (!gl) return null;
   const program = ([v, f]) => {
@@ -68,9 +70,14 @@ export function createMap(canvas) {
     const at = (b, name, n, div) => { const l = street.a(name); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(l, div); };
     at(corner, "aCorner", 2, 0); at(seg, "aSeg", 4, 1); at(rank, "aRank", 1, 1); at(run, "aRun", 3, 1); return { vao, seg, rank, run, n: 0 };
   };
-  const views = [0, 1].map(() => ({ all: strips(place.seg, place.rank), path: strips(buf(), buf()) })), wVao = gl.createVertexArray(), wPos = buf(), wIdx = buf(); let wn = 0;
+  const views = [0, 1].map(() => ({ all: strips(place.seg, place.rank), path: strips(buf(), buf()) })), shut = strips(buf(), buf()), hint = strips(buf(), buf()), wVao = gl.createVertexArray(), wPos = buf(), wIdx = buf(); let wn = 0;
   gl.bindVertexArray(wVao); gl.bindBuffer(gl.ARRAY_BUFFER, wPos); gl.enableVertexAttribArray(water.a("aPos")); gl.vertexAttribPointer(water.a("aPos"), 2, gl.FLOAT, false, 0, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wIdx); gl.bindVertexArray(null);
   let g, part;                                    // part[i]: how far along its street piece i begins and ends
+
+  const mark = (s, list) => {
+    const seg = [], rank = []; for (const e of list) for (let k = g.shapeAt[e]; k < g.shapeAt[e + 1] - 1; k++) { seg.push(g.shape[k * 2], g.shape[k * 2 + 1], g.shape[k * 2 + 2], g.shape[k * 2 + 3]); rank.push(g.rank[e]); }
+    s.n = rank.length; fill(s.seg, new Float32Array(seg), gl.DYNAMIC_DRAW); fill(s.rank, new Float32Array(rank), gl.DYNAMIC_DRAW); fill(s.run, new Float32Array(s.n * 3), gl.DYNAMIC_DRAW);
+  };
 
   return {
     setCity(city) {
@@ -80,7 +87,7 @@ export function createMap(canvas) {
         for (let k = s; k < t; k++, i++) { const x = g.shape[k * 2], y = g.shape[k * 2 + 1], X = g.shape[k * 2 + 2], Y = g.shape[k * 2 + 3]; seg.set([x, y, X, Y], i * 4); rank[i] = g.rank[e]; part[i * 2] = L; L += Math.hypot(X - x, Y - y); part[i * 2 + 1] = L; }
         for (let k = first * 2; k < i * 2; k++) part[k] /= L || 1;
       }
-      place.n = n; fill(place.seg, seg); fill(place.rank, rank); for (const { all, path } of views) { all.n = path.n = 0; }
+      place.n = n; fill(place.seg, seg); fill(place.rank, rank); for (const { all, path } of views) { all.n = path.n = 0; } shut.n = hint.n = 0;
       gl.bindVertexArray(null); fill(wPos, g.water); fill(wIdx, g.waterTri, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER); wn = g.waterTri.length;
       gl.bindVertexArray(wVao); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wIdx); gl.bindVertexArray(null);
     },
@@ -99,6 +106,8 @@ export function createMap(canvas) {
       });
       path.n = seg.length / 4; fill(path.seg, new Float32Array(seg), gl.DYNAMIC_DRAW); fill(path.rank, new Float32Array(path.n), gl.DYNAMIC_DRAW); fill(path.run, new Float32Array(run), gl.DYNAMIC_DRAW);
     },
+    // Lists of streets to draw on top: the closed ones, and the ones the pointer is about to close (or reopen).
+    setShut(list) { mark(shut, list); }, setHint(list, colour) { mark(hint, list); hint.colour = colour; },
     // box: the part of the canvas this view fills, in CSS pixels from its top left corner.
     draw(view, { box, cam, scale, px, now, rate, total, dim, colour, ripples, calm }) {
       const { all, path } = views[view], w = Math.round(box.w * px), h = Math.round(box.h * px), left = Math.round(box.x * px), low = canvas.height - Math.round(box.y * px) - h; gl.viewport(left, low, w, h); gl.enable(gl.SCISSOR_TEST); gl.scissor(left, low, w, h); gl.clearColor(.062, .066, .073, 1); gl.clear(gl.COLOR_BUFFER_BIT); if (!all.n) return;
@@ -108,6 +117,7 @@ export function createMap(canvas) {
       shared(street); const u = street.u; gl.uniform3fv(u.uColour, colour); gl.uniform1f(u.uNow, now); gl.uniform1f(u.uRate, rate); gl.uniform1f(u.uTotal, total); gl.uniform1f(u.uDim, dim); gl.uniform1f(u.uCalm, calm ? 0 : 1);
       const pass = (k, s) => { gl.uniform1i(u.uPass, k); gl.bindVertexArray(s.vao); if (s.n) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, s.n); };
       gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE); pass(0, all); pass(1, all);
+      for (const [s, c] of [[shut, SHUT], [hint, hint.colour]]) if (s.n) { gl.uniform3fv(u.uColour, c); pass(4, s); } gl.uniform3fv(u.uColour, colour);
       gl.blendEquation(gl.MAX); pass(3, all); pass(2, path); gl.blendEquation(gl.FUNC_ADD); gl.bindVertexArray(null);
     },
   };

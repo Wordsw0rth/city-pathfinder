@@ -1,15 +1,15 @@
 """Downloads streets and water for each city from the Overture Maps open data on S3.
-   python tools/fetch.py OUT_DIR        (needs pyarrow)"""
+   python tools/fetch.py OUT_DIR [CITY ...]       (needs pyarrow)"""
 import sys, os, pyarrow as pa, pyarrow.fs as fs, pyarrow.parquet as pq, pyarrow.compute as pc
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 from cities import CITIES, box
-OUT = sys.argv[1]; REL = "2026-12-16.0"
+OUT = sys.argv[1]; CITIES = {k: v for k, v in CITIES.items() if len(sys.argv) < 3 or k in sys.argv[2:]}; REL = "2026-12-16.0"
 kw = {}
 if os.environ.get("HTTPS_PROXY"):
     u = urlparse(os.environ["HTTPS_PROXY"]); kw["proxy_options"] = {"scheme": "http", "host": u.hostname, "port": u.port, **({"username": u.username, "password": u.password} if u.username else {})}
 s3 = fs.S3FileSystem(anonymous=True, region="us-west-2", **kw)
-SETS = {"segment": ("theme=transportation/type=segment", ["geometry", "bbox", "class", "subtype", "connectors", "access_restrictions"]),
+SETS = {"segment": ("theme=transportation/type=segment", ["geometry", "bbox", "class", "subtype", "subclass", "connectors", "access_restrictions"]),
         "water": ("theme=base/type=water", ["geometry", "bbox", "class", "subtype"])}
 def hits(st, b):
     x0, y0, x1, y1 = b; return not (st["xmax"] < x0 or st["xmin"] > x1 or st["ymax"] < y0 or st["ymin"] > y1)
