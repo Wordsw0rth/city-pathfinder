@@ -5,7 +5,9 @@ body{background:var(--bg);color:var(--ink);font:16px/1.3 Overpass,"Highway Gothi
 p{margin:0}
 button,select,input{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
 button{background:none;border:0;padding:0 10px;height:44px;cursor:pointer;color:var(--dim);-webkit-tap-highlight-color:transparent}
-button:hover,button[aria-pressed=true]{color:var(--ink)}
+/* Phones keep :hover on a button after a tap, so it counts only for a mouse, and it is dimmer than a button that is on. */
+@media (hover:hover) and (pointer:fine){button:hover{color:#bfc3ca}}
+button[aria-pressed=true]{color:var(--ink)}
 :focus{outline:0}.tab :focus-visible{outline:2px solid currentColor;outline-offset:-2px;border-radius:6px}
 select{-webkit-tap-highlight-color:transparent;field-sizing:content;appearance:none;border:0;height:44px;padding:0 22px 0 0;cursor:pointer;font-weight:600;background:no-repeat right 3px center/11px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 12' fill='none' stroke='%239a9ea7' stroke-width='3'%3E%3Cpath d='M2 2l7 7 7-7'/%3E%3C/svg%3E")}
 option{background:#17181b;color:var(--ink)}
