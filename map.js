@@ -87,7 +87,8 @@ export function createMap(canvas) {
         for (let k = s; k < t; k++, i++) { const x = g.shape[k * 2], y = g.shape[k * 2 + 1], X = g.shape[k * 2 + 2], Y = g.shape[k * 2 + 3]; seg.set([x, y, X, Y], i * 4); rank[i] = g.rank[e]; part[i * 2] = L; L += Math.hypot(X - x, Y - y); part[i * 2 + 1] = L; }
         for (let k = first * 2; k < i * 2; k++) part[k] /= L || 1;
       }
-      place.n = n; fill(place.seg, seg); fill(place.rank, rank); for (const { all, path } of views) { all.n = path.n = 0; } shut.n = hint.n = 0;
+      place.n = n; fill(place.seg, seg); fill(place.rank, rank); const never = new Float32Array(n * 3).fill(1e9); for (let k = 2; k < n * 3; k += 3) never[k] = -1;      // no search yet: plain grey streets
+      for (const { all, path } of views) { all.n = n; path.n = 0; fill(all.run, never, gl.DYNAMIC_DRAW); } shut.n = hint.n = 0;
       gl.bindVertexArray(null); fill(wPos, g.water); fill(wIdx, g.waterTri, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER); wn = g.waterTri.length;
       gl.bindVertexArray(wVao); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wIdx); gl.bindVertexArray(null);
     },
