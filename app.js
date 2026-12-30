@@ -7,7 +7,7 @@ const CITIES = [["amsterdam", "Amsterdam"], ["barcelona", "Barcelona"], ["cairo"
 const $ = (id) => document.getElementById(id), canvas = $("map"), still = matchMedia("(prefers-reduced-motion: reduce)");
 const kept = (() => { try { return JSON.parse(localStorage.getItem("city-pathfinder")) ?? {}; } catch { return {}; } })();
 const keep = () => { try { localStorage.setItem("city-pathfinder", JSON.stringify({ city: cityId ?? kept.city, algs: views.map((v) => v.alg.id), speed, loud, met })); } catch {} };
-let met = kept.met ?? 0, first = true;      // met: when the welcome window was last shown. first: the page has just opened, and the search waits for Play
+let met = !!kept.met, first = true;      // met: the welcome window has been shown. first: the page has just opened, and the search waits for Play
 const whole = (n) => Math.round(n).toLocaleString("en"), km = (m) => (m < 99950 ? (m / 1000).toFixed(1) : whole(m / 1000)) + " km", ms = (t) => (t < 9.95 ? t.toFixed(1) : whole(t)) + " ms";
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255), find = (id, or) => ALGORITHMS.find((a) => a.id === id) ?? ALGORITHMS.find((a) => a.id === or);
 
@@ -254,9 +254,9 @@ canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); $("wait
 // The few words on how an algorithm works. Each stays open until its own button is pressed again, so a race can show both.
 function explain(v, open) { v.about.hidden = !open; v.info.ariaExpanded = open; v.about.replaceChildren(); if (open) for (const s of [v.alg.about, v.alg.gives]) v.about.append(Object.assign(document.createElement("p"), { textContent: s })); }
 addEventListener("keydown", (e) => { if (e.key === "Escape") { hello.close(); for (const v of views) explain(v, false); setClosing(false); } });
-// The welcome window, on the first visit and again after 30 days. Start, Play or anything else that starts a search closes it, and Escape just closes it.
+// The welcome window, on the first visit only. Start, Play or anything else that starts a search closes it, and Escape just closes it.
 const hello = $("hello"), go = () => { hello.close(); const wait = first; first = false; if (wait) show(true); };
-$("begin").onclick = go; if (!(Date.now() - met < 30 * 864e5)) { hello.show(); met = Date.now(); keep(); }
+$("begin").onclick = go; if (!met) { hello.show(); met = true; keep(); }
 // The outline that shows where the keyboard is appears only for someone moving around with Tab.
 addEventListener("keydown", (e) => { if (e.key === "Tab") document.documentElement.classList.add("tab"); }, true); addEventListener("pointerdown", () => document.documentElement.classList.remove("tab"), true);
 // where: a junction's place in the first map. roads: the streets looked at in the first so many junctions. around: the streets that touch a junction, written as in the link.
@@ -267,6 +267,6 @@ globalThis.pathfinder = { manual: false, where: (n) => [(g.x[n] - cam.x) * scale
   go, zoom, step, sing(s) { sound = s; loud = true; }, createSound, get state() { return { ready: !!g, cityId, race, hidden, clock, finish, playing, scale, start, goal, stepping, count, closing, waiting, shut: [...shut], speed, cam: { ...cam }, views: shown().map((v) => ({ alg: v.alg.id, checked: v.result?.checked, length: v.result?.length, since: v.since, base: v.base, path: v.result?.path, time: v.time, ripples: v.ripples.length, box: v.box, peak: v.result?.peak.at(-1) })) }; } };
 // Browsers may show a copy of the page that is up to ten minutes old. So it asks for the newest one, and if the stamps in it differ, it loads itself again. The address keeps the trip. Once per version, so it can't go round in circles.
 const stamps = (html) => (html.match(/\w+\.(js|css)\?v=\w+/g) ?? []).join(), here = stamps([...document.querySelectorAll("script,link")].map((e) => e.outerHTML).join());
-if (here) fetch(location.href, { cache: "no-cache" }).then((r) => (r.ok ? r.text() : "")).then((html) => { const newest = stamps(html), tried = sessionStorage.getItem("city-pathfinder-tried") ?? ""; if (newest && newest !== here && !tried.includes(newest)) { sessionStorage.setItem("city-pathfinder-tried", tried + newest + " "); if (hello.open) { met = 0; keep(); } location.reload(); } }).catch(() => {});
+if (here) fetch(location.href, { cache: "no-cache" }).then((r) => (r.ok ? r.text() : "")).then((html) => { const newest = stamps(html), tried = sessionStorage.getItem("city-pathfinder-tried") ?? ""; if (newest && newest !== here && !tried.includes(newest)) { sessionStorage.setItem("city-pathfinder-tried", tried + newest + " "); if (hello.open) { met = false; keep(); } location.reload(); } }).catch(() => {});
 setRace(false); pace(); const sizes = new ResizeObserver(() => { resize(); hold(); }); sizes.observe($("views")); for (const v of views) sizes.observe(v.area);
 if (map) { requestAnimationFrame(frame); const link = read(); use(link); open(link?.city ?? (CITIES.some((c) => c[0] === kept.city) ? kept.city : "london"), link?.ends, link?.shut); } else $("wait").textContent = "This browser has no WebGL 2, which the map needs.";
