@@ -12,8 +12,8 @@ for (const size of [{ width: 1200, height: 750 }, { width: 390, height: 844, isM
   const c = await br.createBrowserContext(), p = await c.newPage(), who = size.isMobile ? "phone:" : "desktop:"; await p.setViewport(size); let loads = 0; p.on("load", () => loads++);
   const go = async (hash) => { await p.goto("about:blank"); loads = 0; await p.goto(url + hash); await new Promise((r) => setTimeout(r, 2500)); await p.waitForFunction(() => window.pathfinder?.state.ready); return p.evaluate(() => ({ v: document.querySelector("script[src]").src.split("=")[1], hash: location.hash, shut: window.pathfinder.state.shut.length, hello: document.getElementById("hello").open })); };
   version = "1"; await go("#venice-100-3000-astar-vs-dstar~a.5.5"); ok(`${who} the newest version loads once`, loads === 1, loads);
-  version = "2"; const at = await go("#venice-100-3000-astar-vs-dstar~a.5.5"); ok(`${who} an old copy replaces itself`, at.v === "2" && loads === 2, `version ${at.v}, ${loads} loads`); ok(`${who} the trip and the closed roads stay`, at.hash === "#venice-100-3000-astar-vs-dstar~a.5.5" && at.shut === 3, at.hash);
-  ok(`${who} the welcome window is not shown twice`, !at.hello);
+  await p.keyboard.press("Escape"); version = "2"; const at = await go("#venice-100-3000-astar-vs-dstar~a.5.5"); ok(`${who} an old copy replaces itself`, at.v === "2" && loads === 2, `version ${at.v}, ${loads} loads`); ok(`${who} the trip and the closed roads stay`, at.hash === "#venice-100-3000-astar-vs-dstar~a.5.5" && at.shut === 3, at.hash);
+  ok(`${who} a closed welcome window stays closed`, !at.hello);
   // A new version while the window is still open: it comes back after the reload.
   await p.evaluate(() => localStorage.clear()); version = "2b"; ok(`${who} an update does not swallow the welcome window`, (await go("#venice")).hello);
   // While an update spreads, one request can get the old version and the next one the new.

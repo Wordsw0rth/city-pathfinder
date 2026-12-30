@@ -6,7 +6,7 @@ Watch twelve pathfinding algorithms search the real streets of sixteen cities.
 
 ![Dijkstra and A* racing across London](race.gif)
 
-The search waits until you press Play. On your first visit, a small window explains the page, and its **Start** button does the same. Your browser remembers that you have seen it.
+The search waits until you press Play. On your first visit, a small window explains the page, and its **Start** button does the same. Your browser remembers that you closed it, and **Info** opens it again.
 
 Pick a city and an algorithm, then drag the ring (start) and the diamond (goal) anywhere on the map. The search spreads out in the algorithm's colour, and when it finds the goal, the route lights up and keeps pulsing from start to goal.
 
