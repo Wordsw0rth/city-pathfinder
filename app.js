@@ -210,7 +210,8 @@ function step(dt) {
     if (!g || hidden) { map.draw(v.i, { ...look, ripples: [] }); tell(v, {}); v.now.hidden = true; continue; }
     const r = v.result, p = at(v), done = stepping && p >= r.checked, after = stepping ? (done ? 9 : -1) : clock - v.time, one = stepping && !done && p > 0;
     if (v.now.hidden === one) v.now.hidden = !one; if (one) { const k = r.scans[p * 2 - 2]; v.now.style.transform = `translate(${(g.x[k] - cam.x) * scale + v.box.w / 2}px,${(g.y[k] - cam.y) * scale + v.box.h / 2}px)`; }
-    map.draw(v.i, { ...look, now: done ? r.checked + DRAW * v.rate + 1 : Math.max(-1, p), rate: stepping ? 5 : v.rate, total: r.checked, dim: 1 - .42 * Math.max(0, Math.min(1, after / .8)), rival: over, veil: rival && jam.on && jam.colours ? 1 - .7 * Math.max(0, Math.min(1, after / .8)) : 1, calm: still.matches || stepping || (!playing && clock >= finish) });
+    // The found route stands out by dimming the search. Among coloured streets it dims less, or it would be hard to see where the search has been.
+    map.draw(v.i, { ...look, now: done ? r.checked + DRAW * v.rate + 1 : Math.max(-1, p), rate: stepping ? 5 : v.rate, total: r.checked, dim: 1 - (rival && jam.on && jam.colours ? .15 : .42) * Math.max(0, Math.min(1, after / .8)), rival: over, calm: still.matches || stepping || (!playing && clock >= finish) });
     const n = Math.max(0, Math.min(r.checked, Math.round(p))), run = { checked: v.since && n >= v.since ? n - v.since : n, queue: r.peak[Math.min(n, r.peak.length) - 1] };
     tell(v, after < 0 ? run : !r.path.length ? { ...run, length: "no way through", time: ms(r.ms) } : { ...run, length: rival ? mins(r.length) : km(r.length), far: rival ? km(r.edges.reduce((a, e) => a + g.dist[e], 0)) : "", ratio: ratio(r.length / best.length), time: ms(r.ms), route: `${whole(r.path.length)} on route`, efficient: v.since ? "" : share(best.path.length / r.checked) });
   }

@@ -27,6 +27,15 @@ await click("daily"); await end(); const eight = (await st()).views[0].length; o
 await slide(3, true); await end(); ok("three at night is empty", (await text("#level")) === "03:00 quiet" && Math.abs((await st()).views[0].length - free) < 5, `${Math.round((await st()).views[0].length)} s against ${Math.round(free)} s`); await slide(8, true); await click("day"); await end(); const other = (await st()).views[0].length; ok("a new day has other jams", other !== eight && /d2$/.test(await hash()), `${Math.round(eight / 60)} and ${Math.round(other / 60)} min`);
 const link = await hash(); await ready(link); await go(); await end(); ok("the link brings the same day back", Math.abs((await st()).views[0].length - other) < .01 && (await lit("fast")) && (await lit("traffic")));
 
+// The fastest route has to appear in one go from start to goal: at any moment, everything before the furthest lit point is lit. It looks at points near the far end of each street, and only at those that are lit once the route is complete.
+const glow = (k) => p.evaluate((k) => {
+  const f = window.pathfinder, s = f.state, v = s.views[0], e = document.getElementById("seek"), c = document.getElementById("map"); e.value = (v.time + k * (s.finish - v.time)) / s.finish * 1000; e.dispatchEvent(new Event("input")); f.step(.001);
+  const o = new OffscreenCanvas(c.width, c.height).getContext("2d"); o.drawImage(c, 0, 0); const at = v.path.map(f.where);
+  return at.slice(1).flatMap(([x, y], i) => [.3, .6, .9].map((q) => { const d = o.getImageData(Math.round(at[i][0] + (x - at[i][0]) * q + v.box.x), Math.round(at[i][1] + (y - at[i][1]) * q + v.box.y), 1, 1).data; return Math.min(d[0], d[1], d[2]) > 185; }));
+}, k), whole = await glow(1);
+for (const k of [.25, .5, .75]) { const now = (await glow(k)).filter((_, i) => whole[i]), on = now.filter(Boolean).length, gaps = now.slice(0, now.lastIndexOf(true)).filter((l) => !l).length; ok(`the route draws in one go, at ${k * 100}%`, on > 9 && gaps < 2, `${on} points lit, ${gaps} gaps`); }
+await end();
+
 // Closed roads and repairs go on working with driving time.
 await p.select(".view select", "lifelong"); await end(); d = await st(); const mid = d.views[0].path[Math.floor(d.views[0].path.length / 2)], shut = await p.evaluate((n) => window.pathfinder.around(n), mid); await ready(link.replace("astar", "dijkstra") + "~" + shut); await go(); await end(); const round = (await st()).views[0].length; ok("a closed road makes the drive longer", round > other, `${Math.round(other / 60)} to ${Math.round(round / 60)} min`);
 await click("traffic"); await end(); ok("changing the traffic keeps roads closed", (await st()).shut.length > 0 && !(await st()).views[0].path.includes(mid)); await click("reopen"); await end(); ok("reopening gives the free drive back", Math.abs((await st()).views[0].length - free) < .01);
