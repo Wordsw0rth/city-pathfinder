@@ -36,7 +36,7 @@ While a search runs, the controls step aside and a thin line at the bottom shows
 
 The start is the top of the hill, and the slope shows how the search spread. Dijkstra makes an even cone, A* a ridge that points at the goal, and a two-way search two hills that meet.
 
-To look around, hold the right mouse button, or **Ctrl**, and drag. Up and down tilts the view, and sideways spins it. On a phone, slide two fingers up or down together to tilt, and twist them to spin. A button to reset the view shows up once you have turned it.
+To look around, hold the right mouse button, or **Ctrl**, and drag. Up and down tilts the view, and sideways spins it. On a phone, slide two fingers up or down together to tilt, and twist them to spin. Once you have, a compass shows up in the corner. Its red end points north, and a click on it turns the view back.
 
 The height only shows when a street was explored. It is not the real height of the city.
 

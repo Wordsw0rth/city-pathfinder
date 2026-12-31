@@ -19,12 +19,13 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23101113'/%3E%3Cpath d='M7 25V14h11V7h7' fill='none' stroke='%2319e3ff' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600&display=swap">
-<link rel="stylesheet" href="style.css?v=ab95dccc">
+<link rel="stylesheet" href="style.css?v=c202bf61">
 </head>
 <body>
 <main id="main">
   <canvas id="map"></canvas>
   <div id="views"></div>
+  <button id="front" hidden aria-label="Reset view" title="Back to the normal view, with north up"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#ff5a4f" d="M12 1.500l4.800 10.500H7.200z"/><path fill="#c9ccd2" d="M12 22.500l4.800-10.500H7.200z"/></svg></button>
   <p id="wait" role="status">Loading the streets</p>
   <footer>
     <div id="drive" hidden>
@@ -57,7 +58,6 @@
       <button id="normal" title="Back to normal speed">1&times;</button>
     </div>
     <div class="page">
-      <button id="front" hidden title="Turn the view back to the front">Reset view</button>
       <button id="sound" aria-pressed="true">Sound</button>
       <button id="link" title="A link to exactly this trip">Copy link</button>
       <button id="help" aria-pressed="false" title="What this page is">Info</button>
@@ -74,6 +74,6 @@
   <button id="begin" autofocus>Start</button>
 </dialog>
 <script type="importmap">{"imports":{"./graph.js":"./graph.js?v=f30a5048","./search.js":"./search.js?v=fd5d0e35","./map.js":"./map.js?v=1081ceed","./sound.js":"./sound.js?v=2fafefd7","./traffic.js":"./traffic.js?v=ae64f321"}}</script>
-<script type="module" src="app.js?v=e1f0ec4a"></script>
+<script type="module" src="app.js?v=7981675a"></script>
 </body>
 </html>
