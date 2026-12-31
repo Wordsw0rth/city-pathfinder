@@ -10,7 +10,9 @@ The search waits until you press Play. On your first visit, a small window expla
 
 Pick a city and an algorithm, then drag the ring (start) and the diamond (goal) anywhere on the map. The search spreads out in the algorithm's colour, and when it finds the goal, the route lights up and keeps pulsing from start to goal.
 
-A change, such as a new goal or another algorithm, clears the map until you press Play again. Switch on **Auto-run** beside Play, and every change starts a new search by itself. Your browser remembers which one you chose.
+A change, such as a new goal or another algorithm, clears the map until you press Play again. Switch on **Auto-run** beside Play, and the search starts, and starts anew after every change. Switching it off lets a running search go on. Your browser remembers which one you chose.
+
+The top bar shows the length of the route, the time the search took, the junctions taken (those along the route) and the junctions explored. Efficiency compares the last two: 100% would be exploring nothing but the shortest route.
 
 ## What you can do
 

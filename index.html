@@ -19,7 +19,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23101113'/%3E%3Cpath d='M7 25V14h11V7h7' fill='none' stroke='%2319e3ff' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600&display=swap">
-<link rel="stylesheet" href="style.css?v=5aae2497">
+<link rel="stylesheet" href="style.css?v=46681c44">
 </head>
 <body>
 <main id="main">
@@ -29,33 +29,35 @@
   <footer>
     <div id="drive" hidden>
       <button id="traffic" aria-pressed="false" title="Made-up traffic, on or off">Traffic</button>
+      <button id="colours" hidden aria-pressed="false" title="Colour the streets by how slow they are, from green to red">Traffic indication</button>
       <button id="steady" hidden aria-pressed="true" title="The same traffic everywhere, set with the slider">Steady</button>
       <button id="daily" hidden aria-pressed="false" title="Random jams that follow the rush hours">By the hour</button>
-      <button id="colours" hidden aria-pressed="false" title="Colour the streets by how slow they are, from green to red">Traffic indication</button>
       <input id="much" hidden type="range" min="0" max="1" step="0.01" value="0.85">
       <output id="level" hidden></output>
       <button id="day" hidden title="Other random jams">New day</button>
     </div>
-    <div class="what">
+    <div class="trip">
       <select id="city" aria-label="City"></select>
-      <button id="random">Random</button>
-      <button id="race" aria-pressed="false">Race</button>
+      <button id="random" title="A random start and goal">Random</button>
+    </div>
+    <div class="mode">
+      <button id="race" aria-pressed="false" title="Two algorithms side by side on the same trip">Race</button>
       <button id="fast" aria-pressed="false" title="Count driving time instead of distance">Fastest</button>
-      <button id="link">Copy link</button>
+      <button id="close" aria-pressed="false" title="Click or drag over roads to close them, and again to reopen them">Close roads</button>
+      <button id="reopen" hidden title="Reopen every closed road">Reset roads</button>
     </div>
     <div class="when">
       <button id="play" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="play-icon" d="M7 4l13 8-13 8z"/></svg></button>
-      <button id="auto" aria-pressed="false" title="On: every change starts a new search. Off: only Play does">Auto-run</button>
+      <button id="auto" aria-pressed="false" title="Starts the search, and a new one after every change. Off: only Play does">Auto-run</button>
       <button id="step" title="Explore one junction, or hold to keep going. The left and right arrow keys step back and forward too">Step</button>
       <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Search progress">
       <label for="speed">Speed</label>
       <input id="speed" type="range" min="-4" max="3" step="0.5" value="0">
       <button id="normal" title="Back to normal speed">1&times;</button>
     </div>
-    <div class="how">
-      <button id="close" aria-pressed="false" title="Click or drag over roads to close them, and again to reopen them">Close roads</button>
-      <button id="reopen" hidden title="Reopen every closed road">Reset roads</button>
+    <div class="page">
       <button id="sound" aria-pressed="true">Sound</button>
+      <button id="link" title="A link to exactly this trip">Copy link</button>
       <button id="help" aria-pressed="false" title="What this page is">Info</button>
     </div>
     <p id="credit"><a href="https://www.openstreetmap.org/copyright">&copy; OpenStreetMap</a>, <a href="https://overturemaps.org">Overture Maps</a></p>
@@ -69,6 +71,6 @@
   <button id="begin" autofocus>Start</button>
 </dialog>
 <script type="importmap">{"imports":{"./graph.js":"./graph.js?v=070d70ff","./search.js":"./search.js?v=fd5d0e35","./map.js":"./map.js?v=5f37073f","./sound.js":"./sound.js?v=2fafefd7","./traffic.js":"./traffic.js?v=ae64f321"}}</script>
-<script type="module" src="app.js?v=d4ecf242"></script>
+<script type="module" src="app.js?v=750c1059"></script>
 </body>
 </html>

@@ -10,6 +10,7 @@ button{background:none;border:0;padding:0 10px;height:44px;cursor:pointer;color:
 button[aria-pressed=true]{color:var(--ink)}
 :focus{outline:0}.tab :focus-visible{outline:2px solid currentColor;outline-offset:-2px;border-radius:6px}
 select{-webkit-tap-highlight-color:transparent;field-sizing:content;appearance:none;border:0;height:44px;padding:0 22px 0 0;cursor:pointer;font-weight:600;background:no-repeat right 3px center/11px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 12' fill='none' stroke='%239a9ea7' stroke-width='3'%3E%3Cpath d='M2 2l7 7 7-7'/%3E%3C/svg%3E")}
+#city{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 12' fill='none' stroke='%239a9ea7' stroke-width='3'%3E%3Cpath d='M2 10l7-7 7 7'/%3E%3C/svg%3E")}   /* its list opens upwards */
 option{background:#17181b;color:var(--ink)}
 
 main{height:100%;position:relative;display:flex;flex-direction:column}
@@ -19,18 +20,18 @@ main{height:100%;position:relative;display:flex;flex-direction:column}
 .view+.view{border-left:1px solid var(--line)}
 .view header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 20px;background:var(--bg);position:relative;z-index:2}
 .view select{color:var(--c)}
-.pick{display:flex;align-items:center}
+.pick{flex:none;display:flex;align-items:center}
 .info{width:40px;margin:-2px 0 0 -6px;padding:0;display:grid;place-items:center}.info[aria-expanded=true]{color:var(--ink)}
 .info i{width:17px;height:17px;border:1.5px solid;border-radius:50%;font:600 11px/14.5px Georgia,serif;text-align:center}
 .about{position:absolute;left:12px;top:calc(100% + 8px);width:290px;max-width:calc(100% - 24px);padding:10px 14px 11px;background:var(--bg);border:1px solid var(--line);border-radius:8px;font-size:15px;line-height:1.4}
 .about p+p{margin-top:5px;color:var(--c)}
 .stats{min-height:20px;display:flex;gap:18px;color:var(--dim);font-size:15px;white-space:nowrap}
 .stats span:empty{display:none}
-.stats .length,.stats .efficient,.stats .checked{color:var(--ink)}
+.stats .length,.stats .route,.stats .checked{color:var(--ink)}
 .stats .checked{min-width:176px;text-align:right}.stats b{font-weight:inherit}em{font-style:normal}
 /* The two routes, by name. They have their own row where the bar is too narrow, and the row is there from the start, so the map doesn't jump when a route is found. */
 .routes{display:none;gap:22px;min-height:20px;font-size:15px;white-space:nowrap;color:var(--dim)}.timed .routes{display:flex}.routes span[hidden]{display:none}
-.routes b{font-weight:inherit}.routes u{text-decoration:none;color:var(--ink)}.routes i{display:inline-block;width:20px;height:3px;border-radius:2px;margin-right:9px;vertical-align:4px;background:#9ea6b3}.routes .mine i{background:#fff;box-shadow:0 0 5px 1px var(--c)}
+.routes b{font-weight:inherit}.routes u{text-decoration:none;color:var(--ink)}.routes i,#main:not(.race) .drawn::before{content:"";display:inline-block;width:20px;height:3px;border-radius:2px;margin-right:9px;vertical-align:4px;background:#9ea6b3}.routes .mine i,#main:not(.race) .drawn::before{background:#fff;box-shadow:0 0 5px 1px var(--c)}
 .timed:not(.race) .stats{order:1}.timed:not(.race) .routes{margin-left:auto}.timed.race .view header{flex-wrap:wrap;gap:0 16px;padding-bottom:9px}.race .routes{order:1;width:100%;justify-content:flex-end}
 .area{flex:1;position:relative;overflow:hidden;touch-action:none;cursor:pointer}
 .area.drag{cursor:grabbing}.closing .area{cursor:crosshair}
@@ -47,6 +48,9 @@ main{height:100%;position:relative;display:flex;flex-direction:column}
 
 footer{position:relative;display:flex;align-items:center;gap:6px;padding:2px 10px 2px 20px;background:var(--bg)}
 footer div{display:flex;align-items:center;gap:6px}.when{flex:1}footer button{white-space:nowrap}
+/* Four sections with a thin line between them: the trip, how to search it, the playback, and the page itself. */
+.mode:before,.when:before,.page:before,#steady:before{content:"";width:1px;height:18px;margin:0 8px;background:#33363c}
+#steady{position:relative;margin-left:16px}#steady:before{position:absolute;left:-11px;top:13px;margin:0}
 #step{user-select:none;-webkit-user-select:none;touch-action:manipulation}
 #play{color:var(--ink);padding:0 10px;display:grid;place-items:center}
 #play svg{width:18px;fill:currentColor}
@@ -56,36 +60,46 @@ input::-moz-range-track{height:2px;background:linear-gradient(90deg,var(--ink) v
 input::-webkit-slider-thumb{appearance:none;width:12px;height:12px;margin-top:-5px;border-radius:50%;background:var(--ink);border:0}
 input::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--ink);border:0}
 #seek{flex:1;margin-right:12px}label{color:var(--dim)}#speed{width:72px}#normal{min-width:54px;padding:0 6px 0 4px;text-align:left}
-#drive{flex:1 0 100%;order:-1;margin-left:-10px}#drive[hidden],#drive [hidden]{display:none}footer:has(#drive:not([hidden])){flex-wrap:wrap}
+#drive{flex:1 0 100%;order:-1;margin-left:-10px}#drive button{flex:none}#drive[hidden],#drive [hidden]{display:none}footer:has(#drive:not([hidden])){flex-wrap:wrap}
 #much{flex:0 1 420px;margin:0 10px}#level{color:var(--dim);min-width:124px;white-space:nowrap}
 #credit{font-size:13px;color:#777b84;white-space:nowrap;padding-right:10px}
 #credit a{color:inherit;text-decoration:none}#credit a:hover{text-decoration:underline}
 
-@media(max-width:1680px){.race .route{display:none}}
+@media(max-width:2000px){.race .route{display:none}}
 @media(max-width:1480px){.race .view header{flex-direction:column;align-items:flex-start;gap:0;padding-bottom:8px}.race .view select,.race .info{height:38px}
-  .race .stats{gap:12px;font-size:14px;flex-direction:row-reverse}.race .stats .checked{min-width:0}.race .route:not(:empty){display:inline}}
-@media(max-width:1360px){.race .route:not(:empty),.race .queue{display:none}}
+  .race .stats{gap:12px;font-size:14px;flex-direction:row-reverse}.race .stats .checked{min-width:0}}
+@media(max-width:1480px){.race .queue{display:none}}
 @media(max-width:1060px){.race em,.race .time{display:none}}
-@media(max-width:880px){.route{display:none}}
-@media(max-width:1400px){footer{flex-wrap:wrap;gap:0 6px;padding-bottom:4px}.when{order:1;flex:1 0 60%;margin-left:-10px}.how{margin-left:auto}#credit{order:2;padding-bottom:2px}}
+@media(max-width:1100px){.route{display:none}}
+@media(max-width:1700px){footer{flex-wrap:wrap;gap:0 6px;padding-bottom:4px}.when{order:1;flex:1 0 60%;margin-left:-10px}.when:before,.page:before{display:none}.page{margin-left:auto}#credit{order:2;padding-bottom:2px}}
+@media(max-width:880px){footer button{padding:0 7px}footer div{gap:2px}}
 @media(max-width:760px){
   footer{padding:0 8px calc(4px + env(safe-area-inset-bottom,0px))}footer div{gap:0;flex:1 0 100%;margin:0}footer button{font-size:15px;padding:0 7px}
-  .when{margin:0}.what #city{margin:0 auto 0 8px}.how #sound{margin-left:auto}label{font-size:15px;margin-right:7px}#speed{width:52px}#normal{min-width:42px;padding:0 0 0 6px}#credit{padding:0 8px 2px}
+  .trip,.page{flex:0 0 auto}.trip #city{margin-left:8px}.page{margin-left:auto}.mode{order:1}.mode:before{display:none}.when{order:2;margin:0}#credit{order:3}label{font-size:15px;margin-right:7px}#speed{width:52px}#normal{min-width:42px;padding:0 0 0 6px}#credit{padding:0 8px 2px}
   .view header{padding:0 16px;gap:10px}.stats{gap:12px;font-size:14px}
 }
 @media(max-width:760px){#drive{margin:0}#level{min-width:108px;font-size:15px}#much{flex:1}}
-@media(max-width:599px){#drive{flex-wrap:wrap}#drive:before{content:"";order:1;flex:0 0 100%}#level{order:2;padding-left:7px}#much{order:3}#day{order:4}}
+@media(max-width:880px){#drive{flex-wrap:wrap}#steady{margin:0}#steady:before{display:none}#drive:before{content:"";order:1;flex:0 0 100%}#level{order:2;padding-left:7px}#much{order:3}#day{order:4}}
 @media(max-width:640px){.view header,.race .view header{flex-direction:column;align-items:flex-start;gap:0;padding-bottom:6px}.view select,.race .view select,.info,.race .info{height:36px}
   .stats{flex-direction:row-reverse}.stats .checked{min-width:0}}
 @media(max-width:760px){.queue{display:none}}
 @media(max-width:430px){.stats em,.time{display:none}}
-@media(max-width:350px){#normal{display:none}footer button,.what #city{font-size:14px;padding-left:5px;padding-right:5px}.what #city{padding-right:20px;margin-left:3px}}
+@media(max-width:380px){footer button{padding:0 5px}}
+@media(max-width:350px){#normal{display:none}footer{padding-left:4px;padding-right:4px}footer button,.trip #city{font-size:14px;padding-left:4px;padding-right:4px}.trip #city{padding-right:18px;margin-left:3px}}
 @media(max-width:640px){.about{width:100%;padding:8px 12px 9px;font-size:14px}}
 @media(max-width:380px){.view header{padding:0 12px}.stats{gap:9px}}
 @media(max-width:760px) and (orientation:landscape){.race .stats .length{display:none}}
 @media(max-width:760px) and (orientation:portrait){#views{grid-auto-flow:row;grid-auto-rows:minmax(0,1fr)}.view+.view{border-left:0}}
-@media(max-width:1439px){.timed .view header{flex-wrap:wrap;gap:0 16px;padding-bottom:9px}.timed:not(.race) .routes{order:2;width:100%;margin:0;justify-content:flex-end}}
+@media(max-width:1599px){.timed .view header{flex-wrap:wrap;gap:0 16px;padding-bottom:9px}.timed:not(.race) .routes{order:2;width:100%;margin:0;justify-content:flex-end}}
 @media(max-width:1060px){.race .routes{flex-direction:column;gap:1px;min-height:38px;font-size:14px}.race .routes em{display:inline}}
 @media(max-width:640px){.timed .view header{flex-wrap:nowrap}.timed:not(.race) .routes{justify-content:flex-start}.routes{font-size:14px}}
 @media(max-width:480px){.routes{flex-direction:column;gap:1px;min-height:38px}}
 @media(max-width:1480px){.race .routes{justify-content:flex-start}}
+/* On a phone the length stands at the end of the first row, across from the algorithm. */
+@media(max-width:480px){#main:not(.race) .stats .length{position:absolute;right:16px;top:8px}}
+@media(max-width:380px){.race .stats{gap:7px;font-size:13px}}
+/* The stats stand in three groups too: the route, how the search performed, and the junctions. In a race on smaller screens they run the other way. */
+@media(min-width:641px){.stats .time:before,.stats .route:before{content:"";display:inline-block;width:1px;height:14px;margin-right:18px;vertical-align:-2px;background:#33363c}.timed.race .time:before{display:none}}
+@media(max-width:1599px){.timed .stats .time:before{display:none}}
+@media(max-width:1480px){.race .stats .time:before{display:none}}
+@media(min-width:1061px) and (max-width:1480px){.race .stats .efficient:before,.race .stats .ratio:before{content:"";display:inline-block;width:1px;height:13px;margin-right:12px;vertical-align:-2px;background:#33363c}}
