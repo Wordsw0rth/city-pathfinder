@@ -9,7 +9,7 @@ kw = {}
 if os.environ.get("HTTPS_PROXY"):
     u = urlparse(os.environ["HTTPS_PROXY"]); kw["proxy_options"] = {"scheme": "http", "host": u.hostname, "port": u.port, **({"username": u.username, "password": u.password} if u.username else {})}
 s3 = fs.S3FileSystem(anonymous=True, region="us-west-2", **kw)
-SETS = {"segment": ("theme=transportation/type=segment", ["geometry", "bbox", "class", "subtype", "subclass", "connectors", "access_restrictions"]),
+SETS = {"segment": ("theme=transportation/type=segment", ["geometry", "bbox", "class", "subtype", "subclass", "connectors", "access_restrictions", "speed_limits"]),
         "water": ("theme=base/type=water", ["geometry", "bbox", "class", "subtype"])}
 def hits(st, b):
     x0, y0, x1, y1 = b; return not (st["xmax"] < x0 or st["xmin"] > x1 or st["ymax"] < y0 or st["ymin"] > y1)

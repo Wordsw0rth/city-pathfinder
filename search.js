@@ -1,6 +1,6 @@
 // The pathfinding algorithms. Every search returns:
 //   path     junctions from start to goal
-//   length   metres along the path
+//   length   metres along the path, or seconds when the streets are priced by driving time (see traffic.js)
 //   checked  how many junctions the search took out of its queue
 //   waiting  how many entries were left in the queue after each of those, so its peak stands for the memory needed
 //   scans    a log for the animation: junction, side (0 from the start, 1 from the goal), one pair per junction taken out
@@ -38,7 +38,7 @@ class Pairs {                                    // the same, ordered by two num
   }
 }
 
-const air = (g, t) => { const { x, y } = g, a = x[t], b = y[t]; return (v) => Math.hypot(x[v] - a, y[v] - b) * 0.999; };  // a hair under, as positions are rounded
+const air = (g, t) => { const { x, y } = g, low = .999 * g.pace, a = x[t], b = y[t]; return (v) => Math.hypot(x[v] - a, y[v] - b) * low; };  // a hair under, as positions are rounded
 const blank = (g) => new Float64Array(g.n).fill(Infinity);
 const none = (g) => new Int32Array(g.n).fill(-1);
 
@@ -150,10 +150,10 @@ function lifelong(g, s, t, events, back) {
   return { path: back ? path : path.reverse(), waiting, scans, checked: scans.length / 2, ms };
 }
 
-// Landmarks: distances to and from a few far-apart junctions, worked out once per city, give a much sharper guess than the crow flies.
+// Landmarks: distances to and from a few far-apart junctions, worked out once per city (and again when the traffic changes) with every street open, give a much sharper guess than the crow flies.
 export function landmarks(g, count = 8) {
   if (g.marks) return g.marks;
-  const all = (net, s) => { const d = blank(g), done = new Uint8Array(g.n), q = new Heap(); d[s] = 0; q.push(0, s); while (q.size) { const v = q.pop(); if (done[v]) continue; done[v] = 1; for (let i = net.at[v]; i < net.at[v + 1]; i++) { const u = net.node[i], k = d[v] + g.len[net.edge[i]]; if (k < d[u]) { d[u] = k; q.push(k, u); } } } return d; };
+  const all = (net, s) => { const d = blank(g), done = new Uint8Array(g.n), q = new Heap(); d[s] = 0; q.push(0, s); while (q.size) { const v = q.pop(); if (done[v]) continue; done[v] = 1; for (let i = net.at[v]; i < net.at[v + 1]; i++) { const u = net.node[i], k = d[v] + g.full[net.edge[i]]; if (k < d[u]) { d[u] = k; q.push(k, u); } } } return d; };
   const far = (d) => { let b = 0; for (let i = 0; i < g.n; i++) if (d[i] > d[b]) b = i; return b; };
   const near = blank(g), out = []; let at = far(all(g.out, 0));
   for (let k = 0; k < count; k++) { const a = all(g.out, at), b = all(g.in, at); out.push({ at, from: a, to: b }); for (let i = 0; i < g.n; i++) near[i] = Math.min(near[i], a[i]); at = far(near); }

@@ -14,11 +14,11 @@ vec4 screen(vec2 p) { return vec4(p.x / uSize.x * 2. - 1., 1. - p.y / uSize.y * 
 const WATER = [COMMON + `in vec2 aPos; void main() { float l; gl_Position = screen(place(aPos, l)); }`, `#version 300 es
 precision mediump float; out vec4 o; void main() { o = vec4(.027, .031, .037, 1.); }`];
 const STREET = [COMMON + `
-in vec2 aCorner; in vec4 aSeg; in float aRank; in vec3 aRun;
+in vec2 aCorner; in vec4 aSeg; in float aRank, aJam; in vec3 aRun;
 uniform int uPass; uniform float uNow;
-out float vAcross, vAlong, vLong, vHalf, vTime, vAgain, vLit, vRank;
+out float vAcross, vAlong, vLong, vHalf, vTime, vAgain, vLit, vRank, vJam;
 void main() {
-  vRank = aRank; vAgain = aRun.z;
+  vRank = aRank; vAgain = aRun.z; vJam = aJam;
   float zoom = clamp(uScale / uPx * 6., .55, 6.), w = (uPass == 2 || aRank < -.5 ? 2.4 + zoom * .5 : (aRank < .5 ? 1.15 : aRank < 1.5 ? .95 : aRank < 2.5 ? .7 : .5) * (.55 + zoom * .55) + (uPass == 4 ? .5 : 0.)) * uPx;
   float halo = uPass == 0 ? 1. : (uPass == 2 ? 13. : uPass == 3 ? 7. : 1.) * uPx;
   if (uPass > 0 && uPass < 4 && uNow < min(aRun.x, aRun.y)) { gl_Position = vec4(2., 2., 2., 1.); return; }
@@ -28,13 +28,15 @@ void main() {
   gl_Position = screen(p + vec2(-d.y, d.x) * vAcross);
 }`, `#version 300 es
 precision highp float; precision highp int;
-in float vAcross, vAlong, vLong, vHalf, vTime, vAgain, vLit, vRank; out vec4 o;
-uniform int uPass; uniform vec3 uColour; uniform float uNow, uRate, uTotal, uDim, uPx, uCalm;
+in float vAcross, vAlong, vLong, vHalf, vTime, vAgain, vLit, vRank, vJam; out vec4 o;
+uniform int uPass; uniform vec3 uColour; uniform float uNow, uRate, uTotal, uDim, uPx, uCalm, uJams, uVeil;
 void main() {
   float d = length(vec2(vAcross, max(max(-vAlong, vAlong - vLong), 0.))), core = clamp(vHalf - d + .5, 0., 1.) * min(1., vHalf * 2.);
   if (uPass == 0) {
     float g = vRank < .5 ? .34 : vRank < 1.5 ? .29 : vRank < 2.5 ? .225 : .165;
-    vec3 c = vec3(g, g * 1.02, g * 1.06) + mix(uColour, vec3(1.), .35) * vLit * .09; o = vec4(c, core); return;
+    vec3 plain = vec3(g, g * 1.02, g * 1.06), jam = vJam < .3 ? mix(vec3(.12, .36, .25), vec3(.62, .5, .14), vJam / .3) : mix(vec3(.62, .5, .14), vec3(.76, .24, .12), min(1., (vJam - .3) / .4));      // green, amber, red
+    if (uJams > .5) plain = mix(plain * .8, jam, vRank < 2.5 ? .9 : smoothstep(.0, .12, vJam) * .7);
+    vec3 c = plain + mix(uColour, vec3(1.), .35) * vLit * .09; o = vec4(c, core); return;
   }
   if (uPass == 4) { o = vec4(uColour, core); return; }      // closed, or about to change
   float age = (uNow - vTime) / uRate; if (age < 0.) discard;
@@ -43,7 +45,7 @@ void main() {
     float crest = uCalm * pow(.5 + .5 * cos(6.2832 * age / 1.25), 7.) * exp(-age * .28);
     float level = (.5 + .28 * clamp(vTime / uTotal, 0., 1.) + .28 * crest) * uDim + heat;
     vec3 c = mix(uColour, vec3(1.), clamp(heat * .5, 0., .5));
-    if (uPass == 1) { o = vec4(c * min(level, 1.), core); return; }
+    if (uPass == 1) { o = vec4(c * min(level, 1.), core * max(uVeil, min(1., heat))); return; }
     o = vec4(c * min(exp(-d * d / (9. * uPx * uPx)) * (.15 * uDim + .1 * crest * uDim + .42 * heat), 1.), 1.); return;
   }
   float run = uCalm * pow(.5 + .5 * cos(6.2832 * (vAgain - uNow / uRate * .55)), 24.) * smoothstep(.2, 1., age);
@@ -64,15 +66,15 @@ export function createMap(canvas) {
   const fill = (b, data, how = gl.STATIC_DRAW, kind = gl.ARRAY_BUFFER) => { gl.bindBuffer(kind, b); gl.bufferData(kind, data, how); };
   const corner = buf(); fill(corner, new Float32Array([0, -1, 0, 1, 1, -1, 1, 1]));
   // Street pieces: where they are, and when they light up. The two sides of a race share the first and have their own second.
-  const place = { seg: buf(), rank: buf(), n: 0 };
-  const strips = (seg, rank) => {
+  const place = { seg: buf(), rank: buf(), jam: buf(), n: 0 };
+  const strips = (seg, rank, jam) => {
     const vao = gl.createVertexArray(), run = buf(); gl.bindVertexArray(vao);
     const at = (b, name, n, div) => { const l = street.a(name); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(l, div); };
-    at(corner, "aCorner", 2, 0); at(seg, "aSeg", 4, 1); at(rank, "aRank", 1, 1); at(run, "aRun", 3, 1); return { vao, seg, rank, run, n: 0 };
+    at(corner, "aCorner", 2, 0); at(seg, "aSeg", 4, 1); at(rank, "aRank", 1, 1); at(run, "aRun", 3, 1); if (jam) at(jam, "aJam", 1, 1); return { vao, seg, rank, run, n: 0 };
   };
-  const views = [0, 1].map(() => ({ all: strips(place.seg, place.rank), path: strips(buf(), buf()) })), shut = strips(buf(), buf()), hint = strips(buf(), buf()), wVao = gl.createVertexArray(), wPos = buf(), wIdx = buf(); let wn = 0;
+  const views = [0, 1].map(() => ({ all: strips(place.seg, place.rank, place.jam), path: strips(buf(), buf()) })), shut = strips(buf(), buf()), hint = strips(buf(), buf()), other = strips(buf(), buf()), wVao = gl.createVertexArray(), wPos = buf(), wIdx = buf(); let wn = 0;
   gl.bindVertexArray(wVao); gl.bindBuffer(gl.ARRAY_BUFFER, wPos); gl.enableVertexAttribArray(water.a("aPos")); gl.vertexAttribPointer(water.a("aPos"), 2, gl.FLOAT, false, 0, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wIdx); gl.bindVertexArray(null);
-  let g, part;                                    // part[i]: how far along its street piece i begins and ends
+  let g, part, jams = false, tint = true;                                    // part[i]: how far along its street piece i begins and ends
 
   const mark = (s, list, wide = []) => {      // the ones on a route are drawn wide enough to cover it
     const seg = [], rank = [], on = new Set(wide); for (const e of list) for (let k = g.shapeAt[e]; k < g.shapeAt[e + 1] - 1; k++) { seg.push(g.shape[k * 2], g.shape[k * 2 + 1], g.shape[k * 2 + 2], g.shape[k * 2 + 3]); rank.push(on.has(e) ? -1 : g.rank[e]); }
@@ -88,7 +90,7 @@ export function createMap(canvas) {
         for (let k = first * 2; k < i * 2; k++) part[k] /= L || 1;
       }
       place.n = n; fill(place.seg, seg); fill(place.rank, rank); const never = new Float32Array(n * 3).fill(1e9); for (let k = 2; k < n * 3; k += 3) never[k] = -1;      // no search yet: plain grey streets
-      for (const { all, path } of views) { all.n = n; path.n = 0; fill(all.run, never, gl.DYNAMIC_DRAW); } shut.n = hint.n = 0;
+      for (const { all, path } of views) { all.n = n; path.n = 0; fill(all.run, never, gl.DYNAMIC_DRAW); } shut.n = hint.n = other.n = 0; fill(place.jam, new Float32Array(n), gl.DYNAMIC_DRAW); jams = false;
       gl.bindVertexArray(null); fill(wPos, g.water); fill(wIdx, g.waterTri, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER); wn = g.waterTri.length;
       gl.bindVertexArray(wVao); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wIdx); gl.bindVertexArray(null);
     },
@@ -107,19 +109,26 @@ export function createMap(canvas) {
       });
       path.n = seg.length / 4; fill(path.seg, new Float32Array(seg), gl.DYNAMIC_DRAW); fill(path.rank, new Float32Array(path.n), gl.DYNAMIC_DRAW); fill(path.run, new Float32Array(run), gl.DYNAMIC_DRAW);
     },
+    // How jammed each street is, from 0 to 1, to colour it by. null for plain grey streets.
+    setJam(jam) {
+      jams = !!jam; if (!jam) return; const a = new Float32Array(place.n); let i = 0; for (let e = 0; e < g.m; e++) for (let k = g.shapeAt[e + 1] - g.shapeAt[e] - 1; k-- > 0;) a[i++] = jam[e]; fill(place.jam, a, gl.DYNAMIC_DRAW);
+    },
+    tint(on) { tint = on; },
+    setOther(list) { mark(other, list); },        // the route to compare with
     // Lists of streets to draw on top: the closed ones, and the ones the pointer is about to close (or reopen).
     setShut(list, routes) { mark(shut, list, routes); }, setHint(list, routes, colour) { mark(hint, list, routes); hint.colour = colour; },
     // box: the part of the canvas this view fills, in CSS pixels from its top left corner.
-    draw(view, { box, cam, scale, px, now, rate, total, dim, colour, ripples, calm }) {
+    draw(view, { box, cam, scale, px, now, rate, total, dim, colour, ripples, calm, veil = 1, rival = false }) {
       const { all, path } = views[view], w = Math.round(box.w * px), h = Math.round(box.h * px), left = Math.round(box.x * px), low = canvas.height - Math.round(box.y * px) - h; gl.viewport(left, low, w, h); gl.enable(gl.SCISSOR_TEST); gl.scissor(left, low, w, h); gl.clearColor(.062, .066, .073, 1); gl.clear(gl.COLOR_BUFFER_BIT); if (!all.n) return;
       const rip = new Float32Array(16); ripples.slice(-4).forEach((r, i) => rip.set([(r.x - cam.x) * scale * px + w / 2, (r.y - cam.y) * scale * px + h / 2, r.radius * px, r.power], i * 4));
       const shared = (p) => { gl.useProgram(p.p); gl.uniform2f(p.u.uSize, w, h); gl.uniform2f(p.u.uCam, cam.x, cam.y); gl.uniform1f(p.u.uScale, scale * px); gl.uniform1f(p.u.uPx, px); gl.uniform4fv(p.u.uRip, rip); };
       gl.disable(gl.BLEND); shared(water); gl.bindVertexArray(wVao); gl.drawElements(gl.TRIANGLES, wn, gl.UNSIGNED_INT, 0);
-      shared(street); const u = street.u; gl.uniform3fv(u.uColour, colour); gl.uniform1f(u.uNow, now); gl.uniform1f(u.uRate, rate); gl.uniform1f(u.uTotal, total); gl.uniform1f(u.uDim, dim); gl.uniform1f(u.uCalm, calm ? 0 : 1);
+      shared(street); const u = street.u; gl.uniform3fv(u.uColour, colour); gl.uniform1f(u.uNow, now); gl.uniform1f(u.uRate, rate); gl.uniform1f(u.uTotal, total); gl.uniform1f(u.uDim, dim); gl.uniform1f(u.uCalm, calm ? 0 : 1); gl.uniform1f(u.uJams, jams && tint ? 1 : 0); gl.uniform1f(u.uVeil, veil);
       const pass = (k, s) => { gl.uniform1i(u.uPass, k); gl.bindVertexArray(s.vao); if (s.n) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, s.n); };
       gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE); pass(0, all); pass(1, all);
+      if (rival && other.n) { gl.uniform3f(u.uColour, .62, .65, .7); pass(4, other); gl.uniform3fv(u.uColour, colour); }
       gl.blendEquation(gl.MAX); pass(3, all); pass(2, path); gl.blendEquation(gl.FUNC_ADD);
-      for (const [s, c] of [[shut, SHUT], [hint, hint.colour]]) if (s.n) { gl.uniform3fv(u.uColour, c); pass(4, s); } gl.bindVertexArray(null);
+      for (const [s, c] of [[shut, jams && tint ? [.4, .36, .72] : SHUT], [hint, hint.colour]]) if (s.n) { gl.uniform3fv(u.uColour, c); pass(4, s); } gl.bindVertexArray(null);
     },
   };
 }

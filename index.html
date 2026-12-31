@@ -19,7 +19,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23101113'/%3E%3Cpath d='M7 25V14h11V7h7' fill='none' stroke='%2319e3ff' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600&display=swap">
-<link rel="stylesheet" href="style.css?v=d4e94fa1">
+<link rel="stylesheet" href="style.css?v=10ca3851">
 </head>
 <body>
 <main id="main">
@@ -27,10 +27,21 @@
   <div id="views"></div>
   <p id="wait" role="status">Loading the streets</p>
   <footer>
+    <p id="rival" hidden></p>
+    <div id="drive" hidden>
+      <button id="traffic" aria-pressed="false" title="Made-up traffic, on or off">Traffic</button>
+      <button id="steady" hidden aria-pressed="true" title="The same traffic everywhere, set with the slider">Steady</button>
+      <button id="daily" hidden aria-pressed="false" title="Random jams that follow the rush hours">By the hour</button>
+      <button id="colours" hidden aria-pressed="false" title="Colour the streets by how slow they are, from green to red">Traffic indication</button>
+      <input id="much" hidden type="range" min="0" max="1" step="0.01" value="0.85">
+      <output id="level" hidden></output>
+      <button id="day" hidden title="Other random jams">New day</button>
+    </div>
     <div class="what">
       <select id="city" aria-label="City"></select>
       <button id="random">Random</button>
       <button id="race" aria-pressed="false">Race</button>
+      <button id="fast" aria-pressed="false" title="Count driving time instead of distance">Fastest</button>
       <button id="link">Copy link</button>
     </div>
     <div class="when">
@@ -54,9 +65,10 @@
   <h1 id="hello-title">City pathfinder</h1>
   <p>Watch pathfinding algorithms look for the shortest route through real city streets.</p>
   <p><i class="ring"></i> is the start and <i class="diamond"></i> is the goal. Drag them anywhere, or pick another city or algorithm.</p>
+  <p>Fastest counts driving time instead, and can add made-up traffic.</p>
   <button id="begin" autofocus>Start</button>
 </dialog>
-<script type="importmap">{"imports":{"./graph.js":"./graph.js?v=c876b976","./search.js":"./search.js?v=235fde3d","./map.js":"./map.js?v=c53adc1c","./sound.js":"./sound.js?v=2fafefd7"}}</script>
-<script type="module" src="app.js?v=951ba300"></script>
+<script type="importmap">{"imports":{"./graph.js":"./graph.js?v=070d70ff","./search.js":"./search.js?v=fd5d0e35","./map.js":"./map.js?v=9f796ea9","./sound.js":"./sound.js?v=2fafefd7","./traffic.js":"./traffic.js?v=ae64f321"}}</script>
+<script type="module" src="app.js?v=a607a557"></script>
 </body>
 </html>

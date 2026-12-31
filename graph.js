@@ -35,11 +35,13 @@ export function unpack(d) {
     return { at, node, edge };
   };
 
+  const speed = d.speeds ? Uint8Array.from(atob(d.speeds), (c) => c.charCodeAt(0)) : null;      // km/h, one for each street. None where the map is for people on foot
+
   const water = [], tri = []; r = reader(d.water); a = b = 0;
   while (r.more()) { a += r.signed(); b += r.signed(); water.push(a * d.unit, b * d.unit); }
   r = reader(d.waterTriangles); a = 0; while (r.more()) { a += r.signed(); tri.push(a); }
 
-  return { id: d.id, title: d.name, n, m, x, y, from, to, len, full: len.slice(), rank, oneWay, shapeAt, shape: new Float32Array(shape),
+  return { id: d.id, title: d.name, n, m, x, y, from, to, len, full: len.slice(), dist: len.slice(), pace: 1, speed, limits: d.limits, rank, oneWay, shapeAt, shape: new Float32Array(shape),
     out: pack(false), in: pack(true), halfW: d.w * 500, halfH: d.h * 500, water: new Float32Array(water), waterTri: new Uint32Array(tri) };
 }
 

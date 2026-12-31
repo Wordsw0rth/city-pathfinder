@@ -2,6 +2,7 @@ import { unpack, nearest, under } from "./graph.js";
 import { ALGORITHMS, run, landmarks, looked } from "./search.js";
 import { createMap, SHUT } from "./map.js";
 import { createSound } from "./sound.js";
+import { jammed, price, busy } from "./traffic.js";
 
 const CITIES = [["amsterdam", "Amsterdam"], ["barcelona", "Barcelona"], ["cairo", "Cairo"], ["fez", "Fez"], ["istanbul", "Istanbul"], ["london", "London"], ["mumbai", "Mumbai"], ["new-york", "New York"], ["paris", "Paris"], ["san-francisco", "San Francisco"], ["sao-paulo", "São Paulo"], ["saint-petersburg", "St. Petersburg"], ["stockholm", "Stockholm"], ["sydney", "Sydney"], ["tokyo", "Tokyo"], ["venice", "Venice"]];
 const $ = (id) => document.getElementById(id), canvas = $("map"), still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -17,10 +18,13 @@ let clock = 0, playing = false, finish = 1, scale = .05, px = 1, dirty = true, d
 let stepping = false, count = 0, closing = false, shut = new Set(), known = new Set(), waiting = false, held = false;                  // stepping: count junctions are explored, one press at a time. shut: the closed streets, known: the ones the search knows of
 // waiting: a street changed that the search had looked at already, so it has to start over. held: it was stopped for that
 
+// fast: the searches count driving time instead of metres. jam: made-up traffic on top of that, the same everywhere all day (steady) or following the clock, with other jams each day.
+let fast = false; const jam = { on: false, colours: false, steady: true, level: .85, hour: 8, day: 1 }, quick = () => fast && !!g?.speed; let rival = null;      // rival: the shortest route, to compare the fastest one with
+
 // ---------- the one or two maps, each with its own algorithm ----------
 const views = ["dijkstra", "astar"].map((d, i) => {
   const el = document.createElement("section"); el.className = "view";
-  el.innerHTML = `<header><div class="pick"><select aria-label="Algorithm"></select><button class="info" aria-label="How it works" aria-expanded="false"><i>i</i></button></div><p class="stats">${Object.entries({ length: "Length of the route", ratio: "Compared with the true shortest route", time: "Time the search took in this browser", queue: "The most junctions waiting to be explored at once, a measure of memory", route: "Junctions along the route", efficient: "Junctions on the shortest route, as a share of the junctions explored. 100% would be exploring nothing but the route", checked: "Junctions the search explored to find the route, or to repair it after a road closed" }).map(([k, t]) => `<span class="${k}" title="${t}">${k === "checked" ? "<b></b><em> junctions</em> explored" : ""}</span>`).join("")}</p><div class="about" role="status" hidden></div></header><div class="area"><i class="now" hidden></i><button class="pin" aria-label="Start. Drag it, or use the arrow keys"><i></i></button><button class="pin goal" aria-label="Goal. Drag it, or use the arrow keys"><i></i></button></div>`;
+  el.innerHTML = `<header><div class="pick"><select aria-label="Algorithm"></select><button class="info" aria-label="How it works" aria-expanded="false"><i>i</i></button></div><p class="stats">${Object.entries({ length: "Length of the route", far: "Length of the route", ratio: "Compared with the true shortest route", time: "Time the search took in this browser", queue: "The most junctions waiting to be explored at once, a measure of memory", route: "Junctions along the route", efficient: "Junctions on the shortest route, as a share of the junctions explored. 100% would be exploring nothing but the route", checked: "Junctions the search explored to find the route, or to repair it after a road closed" }).map(([k, t]) => `<span class="${k}" title="${t}">${k === "checked" ? "<b></b><em> junctions</em> explored" : ""}</span>`).join("")}</p><div class="about" role="status" hidden></div></header><div class="area"><i class="now" hidden></i><button class="pin" aria-label="Start. Drag it, or use the arrow keys"><i></i></button><button class="pin goal" aria-label="Goal. Drag it, or use the arrow keys"><i></i></button></div>`;
   const v = { i, el, alg: find(kept.algs?.[i], d), pick: el.querySelector("select"), info: el.querySelector(".info"), about: el.querySelector(".about"), stats: Object.fromEntries([...el.querySelectorAll(".stats span")].map((s) => [s.className, s])), area: el.querySelector(".area"), now: el.querySelector(".now"), pins: [...el.querySelectorAll(".pin")], box: { x: 0, y: 0, w: 1, h: 1 }, ripples: [], result: null, time: 1, rate: 1, found: false, base: 0, events: [], since: 0 };   // base: when its search began. events: streets that changed on the way. since: junctions explored before the last repair
   for (const a of ALGORITHMS) v.pick.add(new Option(a.name, a.id)); v.pick.value = v.alg.id;
   v.pick.onchange = () => { v.alg = find(v.pick.value); explain(v, !v.about.hidden); keep(); show(true); }; v.info.onclick = () => explain(v, v.about.hidden); hands(v); return v;
@@ -38,9 +42,9 @@ const at = (v) => (stepping ? count - Math.round(v.base * v.rate) : (clock - v.b
 const lasts = (n) => 2 + 6.5 * Math.sqrt(Math.min(1, n / g.n)), most = (on) => Math.max(...on.map((v) => Math.round(v.base * v.rate) + v.result.checked));
 
 function show(play) {
-  if (!g) return; first = false; greet(false); stepping = waiting = held = false; known = new Set(shut); const on = shown(); for (const v of on) { v.base = v.since = 0; v.events = []; v.result = solve(v, play); }
+  if (!g) return; first = false; greet(false); landmarks(g); stepping = waiting = held = false; known = new Set(shut); const on = shown(); for (const v of on) { v.base = v.since = 0; v.events = []; v.result = solve(v, play); }
   // Alone, a small search is slowed down enough to follow. In a race both check junctions at the same pace, so the smaller search wins.
-  best = shortest(on);
+  best = shortest(on); compare(); if (rival) fit(best.path);
   const all = most(on), tempo = all / lasts(all);
   map.setShut(shut, []); for (const v of on) { v.time = race ? Math.max(.25, v.result.checked / tempo) : lasts(v.result.checked); v.rate = v.result.checked / v.time; lay(v); v.el.style.setProperty("--c", v.alg.colour); v.found = !play; v.ripples = []; close(v); }
   finish = Math.max(...on.map((v) => v.time)) + DRAW; begin(play); if (play) mark();
@@ -116,20 +120,42 @@ function patch(list) {
     } else { v.result = solve(v, true); if (hit) { v.base = clock; v.ripples = []; set(v); } }
     v.time = v.base + v.result.checked / v.rate; v.found = at(v) >= v.result.checked; lay(v); close(v);
   }
-  best = shortest(on); finish = Math.max(...on.map((v) => v.time)) + DRAW; if (stepping) clock = count / most(on) * (finish - DRAW); else if (stop && still.matches) clock = finish;
+  best = shortest(on); compare(); finish = Math.max(...on.map((v) => v.time)) + DRAW; if (stepping) clock = count / most(on) * (finish - DRAW); else if (stop && still.matches) clock = finish;
   waiting = false; mark(); dirty = true;
 }
 function shutting() { for (let e = 0; e < g.m; e++) g.len[e] = shut.has(e) ? Infinity : g.full[e]; map.setShut(shut, routes()); map.setHint([]); $("reopen").hidden = !shut.size; dirty = true; }
 function setClosing(on) { closing = on; $("close").setAttribute("aria-pressed", on); $("views").classList.toggle("closing", on); if (!g) return; map.setHint([]); dirty = true; if (!on && waiting) again(); }
 
-// ---------- the link: #city-start-goal-algorithm, or #city-start-goal-first-vs-second for a race, then ~ and the closed streets ----------
-function mark() { try { history.replaceState(null, "", `#${cityId}-${start}-${goal}-${shown().map((v) => v.alg.id).join("-vs-")}${pack()}`); } catch {} }
+// ---------- driving time and traffic ----------
+const traffic = () => (quick() && jam.on ? (jam.steady ? { level: jam.level } : { hour: jam.hour, day: jam.day }) : null);
+function reprice() { const now = traffic(), heat = jammed(g, now); price(g, quick(), heat); map.setJam(now && heat); map.tint(jam.colours); shutting(); }
+// The shortest route in metres, and how long driving it takes.
+function compare() {
+  rival = null; map.setOther([]); if (!quick()) return; const len = g.len; g.len = g.dist.map((d, e) => (shut.has(e) ? Infinity : d)); const r = run(g, ALGORITHMS[0], start, goal); g.len = len;
+  rival = { edges: r.edges, metres: r.length, seconds: r.edges.reduce((a, e) => a + len[e], 0) }; map.setOther(r.edges);
+}
+function dash() {      // the controls show what is on
+  const on = quick(), t = on && jam.on, word = (v) => ["Quiet", "Light", "Busy", "Very busy", "Jammed"][v < .12 ? 0 : v < .4 ? 1 : v < .7 ? 2 : v < .93 ? 3 : 4], clock = `${String(Math.floor(jam.hour) % 24).padStart(2, "0")}:${String(jam.hour % 1 * 60).padStart(2, "0")}`;
+  $("fast").hidden = !!g && !g.speed; $("drive").hidden = !on; for (const [id, v] of [["fast", fast], ["traffic", jam.on], ["colours", jam.colours], ["steady", jam.steady], ["daily", !jam.steady]]) $(id).setAttribute("aria-pressed", v);
+  for (const id of ["colours", "steady", "daily", "much", "level"]) $(id).hidden = !t; $("day").hidden = !t || jam.steady;
+  const s = $("much"), [max, step, value, name] = jam.steady ? [1, .01, jam.level, "How busy it is"] : [24, .25, jam.hour, "Time of day"]; s.max = max; s.step = step; s.value = value; s.style.setProperty("--at", value / max * 100 + "%"); s.ariaLabel = name;
+  $("level").textContent = jam.steady ? word(jam.level) : `${clock} ${word(busy(jam.hour) * .9).toLowerCase()}`; s.ariaValueText = $("level").textContent;
+  for (const v of views) { v.stats.length.title = on ? "Driving time of the route" : "Length of the route"; v.stats.ratio.title = `Compared with the true ${on ? "fastest" : "shortest"} route`; explain(v, !v.about.hidden); }
+}
+// A new price for the streets: the search starts over, unless none has run yet. While the slider is being dragged, only the streets change colour.
+function drive(done = true) { dash(); if (!g) return; reprice(); if (first) return; if (done) show(true); else { hidden = true; playing = stepping = false; clock = 0; for (const v of views) v.ripples = []; dirty = true; } }
+
+// ---------- the link: #city-start-goal-algorithm, or #city-start-goal-first-vs-second for a race, then @ and the driving time and traffic, then ~ and the closed streets ----------
+function mark() { try { history.replaceState(null, "", `#${cityId}-${start}-${goal}-${shown().map((v) => v.alg.id).join("-vs-")}${gear()}${pack()}`); } catch {} }
+const gear = () => (!quick() ? "" : !jam.on ? "@fast" : jam.steady ? "@s" + Math.round(jam.level * 100) : `@h${jam.hour * 4}d${jam.day}`);      // @fast, @s85 for steady traffic at 85%, or @h32d7 for quarter 32 of day 7
 const pack = () => { let last = 0; return shut.size ? "~" + [...shut].sort((a, b) => a - b).map((e) => { const d = e - last; last = e; return d.toString(36); }).join(".") : ""; };
 function read() {
-  const [, city, a, b, algs, closed] = location.hash.match(/^#([a-z-]+?)(?:-(\d+)-(\d+)-([a-z-]+)(?:~([a-z0-9.]+))?)?$/) ?? []; if (!CITIES.some((c) => c[0] === city)) return null;
-  const ids = algs?.split("-vs-") ?? []; let last = 0; return { city, shut: closed?.split(".").map((d) => (last += parseInt(d, 36))) ?? [], ends: a && [+a, +b], algs: ids.length && ids.length < 3 && ids.every((i) => ALGORITHMS.some((x) => x.id === i)) ? ids : null };
+  const [, city, a, b, algs, gears, closed] = location.hash.match(/^#([a-z-]+?)(?:-(\d+)-(\d+)-([a-z-]+)(?:@([a-z0-9]+))?(?:~([a-z0-9.]+))?)?$/) ?? []; if (!CITIES.some((c) => c[0] === city)) return null;
+  const ids = algs?.split("-vs-") ?? []; let last = 0; return { city, gears, shut: closed?.split(".").map((d) => (last += parseInt(d, 36))) ?? [], ends: a && [+a, +b], algs: ids.length && ids.length < 3 && ids.every((i) => ALGORITHMS.some((x) => x.id === i)) ? ids : null };
 }
-function use(link) { if (link?.algs) { link.algs.forEach((id, i) => { views[i].alg = find(id); views[i].pick.value = id; explain(views[i], !views[i].about.hidden); }); setRace(link.algs.length > 1); } }
+function use(link) {
+  if (link?.ends) { const [, s, h, d] = link.gears?.match(/^(?:s(\d+)|h(\d+)d(\d+))$/) ?? []; fast = !!link.gears; jam.on = !!(s || h); if (s) { jam.steady = true; jam.level = Math.min(1, s / 100); } if (h) { jam.steady = false; jam.hour = Math.min(24, h / 4); jam.day = +d; } dash(); }
+  if (link?.algs) { link.algs.forEach((id, i) => { views[i].alg = find(id); views[i].pick.value = id; explain(views[i], !views[i].about.hidden); }); setRace(link.algs.length > 1); } }
 
 // ---------- cities ----------
 async function open(id, ends, closed = []) {
@@ -139,7 +165,7 @@ async function open(id, ends, closed = []) {
     const parts = [], rd = res.body.getReader(); let got = 0;
     for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; if (mine === open.now) said.textContent = `Loading ${title}, ${whole(got / 1024)} KB`; }
     const data = JSON.parse(await new Blob(parts).text()); if (mine !== open.now) return;
-    const city = unpack(data); landmarks(city); map.setCity(city); g = city; shut = new Set(closed.filter((e) => e < g.m)); shutting();
+    const city = unpack(data); map.setCity(city); g = city; shut = new Set(closed.filter((e) => e < g.m)); reprice(); landmarks(g); dash();
   } catch (e) { if (mine === open.now) { said.textContent = `Could not load ${title}. Pick it again to retry.`; $("city").selectedIndex = -1; console.error(e); } return; }
   said.hidden = true; for (const v of views) v.pins.forEach((p) => (p.hidden = false)); resize(); cover(); const [vx, vy] = seen(); start = nearest(g, -vx * .55, vy * .5); goal = nearest(g, vx * .55, -vy * .5);
   if (ends && ends[0] !== ends[1] && ends.every((n) => n < g.n)) { [start, goal] = ends; both(); } keep();
@@ -155,14 +181,17 @@ function resize() {
 function cover() { const { w, h } = size(); scale = Math.max(w / g.halfW, h / g.halfH) / 2; cam.x = cam.y = 0; }
 function hold() { if (!g) return; const { w, h } = size(), least = Math.min(w / g.halfW, h / g.halfH) / 2 * .9; scale = Math.min(1.5, Math.max(least, scale)); cam.x = Math.max(-g.halfW, Math.min(g.halfW, cam.x)); cam.y = Math.max(-g.halfH, Math.min(g.halfH, cam.y)); dirty = true; }
 function zoom(f, x = size().w / 2, y = size().h / 2) { const { w, h } = size(), mx = cam.x + (x - w / 2) / scale, my = cam.y + (y - h / 2) / scale; scale *= f; hold(); cam.x = mx - (x - w / 2) / scale; cam.y = my - (y - h / 2) / scale; hold(); }
+// Steps back until a whole route fits: the fastest one can swing far out, to a ring road.
+function fit(path) { if (!path.length) return; const { w, h } = size(), xs = path.map((n) => g.x[n]), ys = path.map((n) => g.y[n]), a = Math.min(...xs), b = Math.max(...xs), c = Math.min(...ys), d = Math.max(...ys); if (Math.max(cam.x - a, b - cam.x) * scale < w / 2 - 12 && Math.max(cam.y - c, d - cam.y) * scale < h / 2 - 12) return; scale = Math.min(scale, (w - 60) / (b - a), (h - 60) / (d - c)); cam.x = (a + b) / 2; cam.y = (c + d) / 2; hold(); }
 // Moves the map just enough to have both ends in view.
 function both() { const { w, h } = size(), a = Math.abs(g.x[start] - g.x[goal]), b = Math.abs(g.y[start] - g.y[goal]), cx = (g.x[start] + g.x[goal]) / 2, cy = (g.y[start] + g.y[goal]) / 2; if ([start, goal].every((n) => Math.abs(g.x[n] - cam.x) * scale < w / 2 - 30 && Math.abs(g.y[n] - cam.y) * scale < h / 2 - 30)) return; scale = Math.min(scale, (w - 90) / a, (h - 90) / b); cam.x = cx; cam.y = cy; hold(); }
 
 const say = (el, s) => { if (el.textContent !== s) el.textContent = s; };
-const ratio = (r) => (r < 1.0005 ? "shortest" : r < 2 ? `${((r - 1) * 100).toFixed(r < 1.0995 ? 1 : 0)}% longer` : `${r.toFixed(r < 9.95 ? 1 : 0)}× as long`);
+const ratio = (r) => (r < 1.0005 ? (rival ? "fastest" : "shortest") : r < 2 ? `${((r - 1) * 100).toFixed(r < 1.0995 ? 1 : 0)}% ${rival ? "slower" : "longer"}` : `${r.toFixed(r < 9.95 ? 1 : 0)}× as long`);
+const mins = (s) => { const m = Math.round(s / 60); return s < 59.5 ? `${Math.round(s)} s` : s < 597 ? `${(s / 60).toFixed(1)} min` : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
 // Junctions the shortest route needs, out of those explored.
 const share = (f) => { const p = Math.min(100, f * 100); return `${p.toFixed(p < .095 ? 2 : p < 9.95 ? 1 : 0)}% efficient`; };
-function tell(v, s) { for (const k of ["length", "ratio", "time", "route", "efficient"]) say(v.stats[k], s[k] ?? ""); say(v.stats.queue, `queue ${whole(s.queue ?? 0)}`); say(v.stats.checked.firstChild, whole(s.checked ?? 0)); }
+function tell(v, s) { for (const k of ["length", "far", "ratio", "time", "route", "efficient"]) say(v.stats[k], s[k] ?? ""); say(v.stats.queue, `queue ${whole(s.queue ?? 0)}`); say(v.stats.checked.firstChild, whole(s.checked ?? 0)); }
 function step(dt) {
   if (playing) { clock += dt * (clock < finish ? speed : 1); if (clock > finish + 60) clock -= 20 / .55; }      // the pulse along the found route goes on until something new starts; .55 is its beat in map.js
   let busy = false; if (pressed) { pressed.t += dt; while (pressed.t > .35) { pressed.t -= 1 / (10 * speed); pressed.ran = true; next(); } }
@@ -172,15 +201,18 @@ function step(dt) {
   }
   sound?.play(shown().map((v) => (loud && g && playing && clock < v.time ? v.near[Math.max(0, Math.floor(at(v)))] : null)), sound.now?.());
   if (!dirty && !playing && !busy) return; dirty = false;
+  let over = !!rival && !hidden;      // the shortest route shows once every search is done, so it gives nothing away
+  for (const v of shown()) if (over && (stepping ? at(v) < v.result.checked : clock < v.time)) over = false;
+  if ($("rival").hidden === (over && rival.seconds < Infinity)) $("rival").hidden = !$("rival").hidden; if (over) say($("rival"), rival.seconds < best.length + .5 ? "The shortest route is the fastest too" : `Shortest route: ${mins(rival.seconds)}, ${km(rival.metres)}`);
   for (const v of shown()) {
     const look = { box: v.box, cam, scale, px, now: -1, rate: 1, total: 1, dim: 1, colour: rgb(v.alg.colour), ripples: v.ripples, calm: true };
     if (g) [start, goal].forEach((n, k) => (v.pins[k].style.transform = `translate(${(g.x[n] - cam.x) * scale + v.box.w / 2}px,${(g.y[n] - cam.y) * scale + v.box.h / 2}px)`));
     if (!g || hidden) { map.draw(v.i, { ...look, ripples: [] }); tell(v, {}); v.now.hidden = true; continue; }
     const r = v.result, p = at(v), done = stepping && p >= r.checked, after = stepping ? (done ? 9 : -1) : clock - v.time, one = stepping && !done && p > 0;
     if (v.now.hidden === one) v.now.hidden = !one; if (one) { const k = r.scans[p * 2 - 2]; v.now.style.transform = `translate(${(g.x[k] - cam.x) * scale + v.box.w / 2}px,${(g.y[k] - cam.y) * scale + v.box.h / 2}px)`; }
-    map.draw(v.i, { ...look, now: done ? r.checked + DRAW * v.rate + 1 : Math.max(-1, p), rate: stepping ? 5 : v.rate, total: r.checked, dim: 1 - .42 * Math.max(0, Math.min(1, after / .8)), calm: still.matches || stepping || (!playing && clock >= finish) });
+    map.draw(v.i, { ...look, now: done ? r.checked + DRAW * v.rate + 1 : Math.max(-1, p), rate: stepping ? 5 : v.rate, total: r.checked, dim: 1 - .42 * Math.max(0, Math.min(1, after / .8)), rival: over, veil: rival && jam.on && jam.colours ? 1 - .7 * Math.max(0, Math.min(1, after / .8)) : 1, calm: still.matches || stepping || (!playing && clock >= finish) });
     const n = Math.max(0, Math.min(r.checked, Math.round(p))), run = { checked: v.since && n >= v.since ? n - v.since : n, queue: r.peak[Math.min(n, r.peak.length) - 1] };
-    tell(v, after < 0 ? run : !r.path.length ? { ...run, length: "no way through", time: ms(r.ms) } : { ...run, length: km(r.length), ratio: ratio(r.length / best.length), time: ms(r.ms), route: `${whole(r.path.length)} on route`, efficient: v.since ? "" : share(best.path.length / r.checked) });
+    tell(v, after < 0 ? run : !r.path.length ? { ...run, length: "no way through", time: ms(r.ms) } : { ...run, length: rival ? mins(r.length) : km(r.length), far: rival ? km(r.edges.reduce((a, e) => a + g.dist[e], 0)) : "", ratio: ratio(r.length / best.length), time: ms(r.ms), route: `${whole(r.path.length)} on route`, efficient: v.since ? "" : share(best.path.length / r.checked) });
   }
   const done = g ? Math.min(1, clock / finish) : 0, label = playing && clock < finish ? "Pause" : clock >= finish && !waiting ? "Play again" : "Play"; $("seek").value = done * 1000; $("seek").style.setProperty("--at", done * 100 + "%");
   if ($("play").ariaLabel !== label) { $("play").ariaLabel = label; $("play-icon").setAttribute("d", label === "Pause" ? "M6 4h4v16H6zM14 4h4v16h-4z" : label === "Play" ? "M7 4l13 8-13 8z" : "M12 5V1L6 6l6 5V7.5a5.5 5.5 0 1 1-5.5 5.5H4a8 8 0 1 0 8-8z"); }
@@ -240,6 +272,10 @@ $("speed").oninput = (e) => { speed = 2 ** e.target.value; pace(); keep(); }; $(
 let pressed = null, ran = false; $("step").onpointerdown = (e) => { if (!e.button) pressed = { t: 0 }; };
 for (const e of ["pointerup", "pointercancel"]) addEventListener(e, () => { ran = !!pressed?.ran; pressed = null; });
 $("step").onclick = () => { if (!ran) next(); ran = false; }; $("step").oncontextmenu = (e) => e.preventDefault();
+$("fast").onclick = () => { fast = !fast; drive(); }; $("traffic").onclick = () => { jam.on = !jam.on; drive(); };
+for (const [id, v] of [["steady", true], ["daily", false]]) $(id).onclick = () => { if (jam.steady !== v) { jam.steady = v; drive(); } };
+$("colours").onclick = () => { jam.colours = !jam.colours; map.tint(jam.colours); dash(); dirty = true; };
+$("day").onclick = () => { jam.day = 1 + jam.day % 999; drive(); }; $("much").oninput = (e) => { jam[jam.steady ? "level" : "hour"] = +e.target.value; drive(false); }; $("much").onchange = () => drive();
 $("close").onclick = () => setClosing(!closing); $("reopen").onclick = () => { if (!g) return; shut.clear(); changed(); };
 addEventListener("keydown", (e) => { if (e.ctrlKey || e.metaKey || !g) return; if (e.key === " " && !/^(BUTTON|SELECT)$/.test(document.activeElement?.tagName)) { e.preventDefault(); toggle(); } else if (/^Arrow(Left|Right)$/.test(e.key) && !e.defaultPrevented && !/^(INPUT|SELECT)$/.test(document.activeElement?.tagName)) next(e.key === "ArrowLeft"); else if (e.key === "+" || e.key === "=") zoom(1.4); else if (e.key === "-") zoom(1 / 1.4); });
 
@@ -247,12 +283,13 @@ for (const [id, n] of CITIES) $("city").add(new Option(n, id));
 $("city").onchange = (e) => { first = false; open(e.target.value); };
 addEventListener("hashchange", () => { const link = read(); if (link) { g = null; use(link); open(link.city, link.ends, link.shut); } });
 $("link").hidden = window.top !== window;        // inside another page the address isn't ours to copy
-$("link").onclick = async () => { mark(); try { await navigator.clipboard.writeText(location.href); $("link").textContent = "Copied"; } catch { $("link").textContent = "It's in the address bar"; } clearTimeout($("link").t); $("link").t = setTimeout(() => ($("link").textContent = "Copy link"), 1600); };
+$("link").onclick = async () => { mark(); try { await navigator.clipboard.writeText(location.href); $("link").textContent = "Copied"; } catch { $("link").textContent = "It's in the address bar"; } clearTimeout($("link").t); $("link").t = setTimeout(label, 1600); };
+const small = matchMedia("(max-width:430px)"), label = () => { $("link").textContent = small.matches ? "Link" : "Copy link"; }; small.onchange = label; label();
 canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); $("wait").hidden = false; $("wait").textContent = "The graphics stopped. Reload the page to go on."; });
 
 // For the tools that take pictures: manual stops the page's own clock, and step moves it by hand.
 // The few words on how an algorithm works. Each stays open until its own button is pressed again, so a race can show both.
-function explain(v, open) { v.about.hidden = !open; v.info.ariaExpanded = open; v.about.replaceChildren(); if (open) for (const s of [v.alg.about, v.alg.gives]) v.about.append(Object.assign(document.createElement("p"), { textContent: s })); }
+function explain(v, open) { v.about.hidden = !open; v.info.ariaExpanded = open; v.about.replaceChildren(); if (open) for (const s of [v.alg.about, quick() ? v.alg.gives.replace("shortest", "fastest").replace("longer", "slower") : v.alg.gives]) v.about.append(Object.assign(document.createElement("p"), { textContent: s })); }
 addEventListener("keydown", (e) => { if (e.key === "Escape") { greet(false); for (const v of views) explain(v, false); setClosing(false); } });
 // The welcome window: by itself until it has been closed once, and later with the Info button. Anything that starts a search closes it, and Escape just closes it.
 const hello = $("hello"), go = () => { greet(false); const wait = first; first = false; if (wait) show(true); };
