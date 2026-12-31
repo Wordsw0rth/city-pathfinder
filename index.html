@@ -19,7 +19,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23101113'/%3E%3Cpath d='M7 25V14h11V7h7' fill='none' stroke='%2319e3ff' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600&display=swap">
-<link rel="stylesheet" href="style.css?v=6cc6f6c6">
+<link rel="stylesheet" href="style.css?v=ab95dccc">
 </head>
 <body>
 <main id="main">
@@ -43,6 +43,7 @@
     <div class="mode">
       <button id="race" aria-pressed="false" title="Two algorithms side by side on the same trip">Race</button>
       <button id="fast" aria-pressed="false" title="Count driving time instead of distance">Fastest</button>
+      <button id="hills" aria-pressed="false" title="See the search as a hill: the earlier a street was explored, the higher it stands. Hold the right mouse button or Ctrl and drag: up and down tilts, sideways spins">Hills</button>
       <button id="close" aria-pressed="false" title="Click or drag over roads to close them, and again to reopen them">Close roads</button>
       <button id="reopen" hidden title="Reopen every closed road">Reset roads</button>
     </div>
@@ -56,11 +57,11 @@
       <button id="normal" title="Back to normal speed">1&times;</button>
     </div>
     <div class="page">
+      <button id="front" hidden title="Turn the view back to the front">Reset view</button>
       <button id="sound" aria-pressed="true">Sound</button>
       <button id="link" title="A link to exactly this trip">Copy link</button>
       <button id="help" aria-pressed="false" title="What this page is">Info</button>
     </div>
-    <p id="credit"><a href="https://www.openstreetmap.org/copyright">&copy; OpenStreetMap</a>, <a href="https://overturemaps.org">Overture Maps</a></p>
   </footer>
 </main>
 <dialog id="hello" aria-labelledby="hello-title">
@@ -68,9 +69,11 @@
   <p>Watch pathfinding algorithms look for the shortest route through real city streets.</p>
   <p><i class="ring"></i> is the start and <i class="diamond"></i> is the goal. Drag them anywhere, or pick another city or algorithm, then press Play.</p>
   <p>Fastest counts driving time instead, and can add made-up traffic.</p>
+  <p>Hills shows the search as a hill. To look around, hold the right mouse button or Ctrl and drag: up and down tilts, sideways spins. On a phone, slide two fingers up or down, or twist them.</p>
+  <p id="credit">Map data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, from <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps</a></p>
   <button id="begin" autofocus>Start</button>
 </dialog>
-<script type="importmap">{"imports":{"./graph.js":"./graph.js?v=070d70ff","./search.js":"./search.js?v=fd5d0e35","./map.js":"./map.js?v=5f37073f","./sound.js":"./sound.js?v=2fafefd7","./traffic.js":"./traffic.js?v=ae64f321"}}</script>
-<script type="module" src="app.js?v=2dee5dd0"></script>
+<script type="importmap">{"imports":{"./graph.js":"./graph.js?v=f30a5048","./search.js":"./search.js?v=fd5d0e35","./map.js":"./map.js?v=1081ceed","./sound.js":"./sound.js?v=2fafefd7","./traffic.js":"./traffic.js?v=ae64f321"}}</script>
+<script type="module" src="app.js?v=15aadab8"></script>
 </body>
 </html>

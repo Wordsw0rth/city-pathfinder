@@ -12,11 +12,14 @@ Pick a city and an algorithm, then drag the ring (start) and the diamond (goal) 
 
 A change, such as a new goal or another algorithm, clears the map until you press Play again. Switch on **Auto-run** beside Play, and the search starts, and starts anew after every change. Switching it off lets a running search go on. Your browser remembers which one you chose.
 
-The top bar shows the length of the route, the junctions taken (those along the route) and the junctions explored. While a search runs, the bar shows its queue too. **Performance** has the rest: the time the search took, the longest its queue got, and its efficiency, where 100% would be exploring nothing but the shortest route. Point at it to see them, or click it to keep them in the top bar. On a phone, tap it, and tap anywhere else to close it.
+The big number at the top left counts the junctions explored. Under it stand the length of the route and the junctions taken (those along the route), and the queue while a search runs. **Performance** has the rest: the time the search took, the longest its queue got, and its efficiency, where 100% would be exploring nothing but the shortest route. Point at it to see them, or click it to keep them there. On a phone, tap it, and tap anywhere else to close it.
+
+While a search runs, the controls step aside and a thin line at the bottom shows how far it is. Move the mouse, tap the map or press a key to bring them back.
 
 ## What you can do
 
 - **Race** splits the screen and runs two algorithms on the same trip at the same pace.
+- **Hills** tips the map and raises the search into a hill: the earlier a street was explored, the higher it stands. See [below](#hills).
 - **Step** explores one junction per press. Hold it to keep going, or use the left and right arrow keys.
 - **Speed** goes from 1/16 to 8 times. A click on the number beside it goes back to normal.
 - **Close roads** turns the pointer into a brush: click or drag over roads and intersections to close them. You can do it in the middle of a search: it carries on if it hasn't reached those roads yet. If it has, it waits until you press Play, then starts over and finds a way around. With **Auto-run** on, switching **Close roads** off starts it too. If there is none, it says so. The brush also reopens closed roads, and **Reset roads** reopens them all.
@@ -29,9 +32,17 @@ The top bar shows the length of the route, the junctions taken (those along the 
 - The small *i* beside an algorithm says in a few words how it works. In a race, both can stay open.
 - Drag the map to move it, and scroll or pinch to zoom.
 
+## Hills
+
+The start is the top of the hill, and the slope shows how the search spread. Dijkstra makes an even cone, A* a ridge that points at the goal, and a two-way search two hills that meet.
+
+To look around, hold the right mouse button, or **Ctrl**, and drag. Up and down tilts the view, and sideways spins it. On a phone, slide two fingers up or down together to tilt, and twist them to spin. A button to reset the view shows up once you have turned it.
+
+The height only shows when a street was explored. It is not the real height of the city.
+
 ## Driving time and traffic
 
-Switch on **Fastest** and every algorithm looks for the route that takes the least time to drive. When the search is done, a thin grey line shows the shortest route too, and the top bar gives the time and length of both. The shortest one often saves kilometres and costs minutes.
+Switch on **Fastest** and every algorithm looks for the route that takes the least time to drive. When the search is done, a thin grey line shows the shortest route too, and the numbers at the top left give the time and length of both. The shortest one often saves kilometres and costs minutes.
 
 **Traffic** then adds traffic, which slows down main roads most and side streets least. There are two kinds:
 
@@ -73,7 +84,7 @@ Amsterdam, Barcelona, Cairo, Fez, Istanbul, London, Mumbai, New York, Paris, San
 
 ## The numbers
 
-The numbers at the top, from left to right. In smaller windows the order is the other way round, and some are left out.
+What stands at the top left, and what **Performance** adds:
 
 - the length of the route, and how it compares with the true shortest one
 - the time the search took in your browser, the best of up to five runs
@@ -91,6 +102,7 @@ With **Fastest** on, the first point becomes the driving time and length of two 
 - Plain JavaScript and WebGL 2. No libraries, no framework, no build step.
 - A search runs to the end first and logs the order it visited junctions. Each street gets the moment it lights up, and the graphics card compares that with a clock. That is why pausing and scrubbing are instant, even with 87,000 streets.
 - Streets are the ones open to cars, with one-way streets respected (in Venice and Fez, the ones open to walkers). Only junctions that can be reached from each other are kept, so every trip has a route until you close roads. Distances are in metres, or in seconds with **Fastest** on.
+- The hills are a grid of heights, 100 metres apart, made from the moments the junctions were first explored. The streets are drawn on top of it, so the hill hides what is behind it.
 - A closed road gets an endless length, so no algorithm takes it.
 - With driving times, the guess of A* and its relatives is the straight line at the highest speed anywhere on the map with the traffic of that moment. It can never be too high, so they still find the fastest route. But it is a vaguer guess, so they often explore more junctions than they do for the shortest one.
 - New traffic changes nearly every street, so all algorithms start over then, also the two that repair.
@@ -101,14 +113,14 @@ With **Fastest** on, the first point becomes the driving time and length of two 
 | `search.js` | The algorithms |
 | `graph.js` | Unpacks a city into flat arrays, and finds the roads under the pointer |
 | `traffic.js` | Driving times and the made-up traffic |
-| `map.js` | The WebGL drawing |
+| `map.js` | The WebGL drawing, flat and as hills |
 | `sound.js` | The notes that build up as a search gets closer |
 | `app.js` | Controls, clock, steps, closed roads and links |
 | `cities/` | One file per city |
 | `preview.jpg` | The picture that shows when someone shares the link |
 | `tools/` | Prepares the city files, checks the algorithms, tests the page |
 
-Run it locally with any web server, for example `npx serve`. `npm run check` runs every algorithm on random trips in every city, with and without closed roads, by distance and by driving time with different traffic, and fails if two exact ones disagree. `tools/hands.mjs`, `tools/roads.mjs` and `tools/drive.mjs` click through the page in a real browser.
+Run it locally with any web server, for example `npx serve`. `npm run check` runs every algorithm on random trips in every city, with and without closed roads, by distance and by driving time with different traffic, and fails if two exact ones disagree. `tools/hands.mjs`, `tools/roads.mjs`, `tools/drive.mjs` and `tools/hills.mjs` click through the page in a real browser.
 
 After changing the code, run `node tools/stamp.mjs` before pushing. It puts a fingerprint of each file in `index.html`, so visitors get the new version instead of an old copy. The page also checks for a newer version when it opens, and loads it by itself. `tools/fresh.mjs` tests that.
 

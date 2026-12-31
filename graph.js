@@ -14,14 +14,16 @@ export function unpack(d) {
 
   const from = new Uint32Array(m), to = new Uint32Array(m), len = new Float64Array(m), rank = new Uint8Array(m), oneWay = new Uint8Array(m);
   const shapeAt = new Uint32Array(m + 1), shape = [];   // shape: every point of every street, ends included
+  // No piece is longer than 130 metres, so that a long street can follow a hill.
+  const draw = (X, Y) => { const i = shape.length, px = shape[i - 2], py = shape[i - 1], k = Math.ceil(Math.hypot(X - px, Y - py) / 130); for (let j = 1; j < k; j++) shape.push(px + (X - px) * j / k, py + (Y - py) * j / k); shape.push(X, Y); };
   r = reader(d.edges); a = 0;
   for (let e = 0; e < m; e++) {
     a += r.num(); from[e] = a; to[e] = a + r.signed();
     const h = r.num(), bends = h >> 3; rank[e] = h >> 1 & 3; oneWay[e] = h & 1;
     shapeAt[e] = shape.length / 2; shape.push(x[a], y[a]);
     let u = Math.round(x[a] / d.unit), v = Math.round(y[a] / d.unit);
-    for (let i = 0; i < bends; i++) { u += r.signed(); v += r.signed(); shape.push(u * d.unit, v * d.unit); }
-    shape.push(x[to[e]], y[to[e]]);
+    for (let i = 0; i < bends; i++) { u += r.signed(); v += r.signed(); draw(u * d.unit, v * d.unit); }
+    draw(x[to[e]], y[to[e]]);
     len[e] = Math.max(r.num() / 10, Math.hypot(x[a] - x[to[e]], y[a] - y[to[e]]));      // positions are rounded, and no street may be shorter than the straight line between its ends: A* counts on that
   }
   shapeAt[m] = shape.length / 2;
@@ -42,7 +44,8 @@ export function unpack(d) {
   r = reader(d.waterTriangles); a = 0; while (r.more()) { a += r.signed(); tri.push(a); }
 
   return { id: d.id, title: d.name, n, m, x, y, from, to, len, full: len.slice(), dist: len.slice(), pace: 1, speed, limits: d.limits, rank, oneWay, shapeAt, shape: new Float32Array(shape),
-    out: pack(false), in: pack(true), halfW: d.w * 500, halfH: d.h * 500, water: new Float32Array(water), waterTri: new Uint32Array(tri) };
+    out: pack(false), in: pack(true), halfW: d.w * 500, halfH: d.h * 500, grid: [Math.round(d.w * 10) + 1, Math.round(d.h * 10) + 1],      // grid: points every 100 metres, for the hills
+    water: new Float32Array(water), waterTri: new Uint32Array(tri) };
 }
 
 export function nearest(g, px, py) {

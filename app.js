@@ -14,6 +14,48 @@ let met = !!kept.met, first = true;      // met: the welcome window has been clo
 const whole = (n) => Math.round(n).toLocaleString("en"), km = (m) => (m < 99950 ? (m / 1000).toFixed(1) : whole(m / 1000)) + " km", ms = (t) => (t < 9.95 ? t.toFixed(1) : whole(t)) + " ms";
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255), find = (id, or) => ALGORITHMS.find((a) => a.id === id) ?? ALGORITHMS.find((a) => a.id === or);
 
+// ---------- Hills: the search as a landscape, seen from an angle that can be turned ----------
+// turn: how far the view is turned, lean: how far it is tilted. tip: from 0, the flat map, to 1, the hills; it glides from one to the other.
+const FRONT = { turn: 0, lean: .78 }, eye = () => .75 * (size().w + size().h); let hills = false, tip = 0, glide = null, turn = FRONT.turn, lean = FRONT.lean, angle = null;
+function face() { const a = turn * tip, b = lean * tip; angle = { ct: Math.cos(a), st: Math.sin(a), c: Math.cos(b), s: Math.sin(b), d: eye() }; }
+// From the map to the screen, z being the height in metres, and from the screen back to the place on the map at that height.
+const onto = (x, y, z = 0) => { const { w, h } = size(), X = (x - cam.x) * scale, Y = (y - cam.y) * scale; if (!tip) return [X + w / 2, Y + h / 2]; const { ct, st, c, s, d } = angle, u = X * ct - Y * st, v = X * st + Y * ct, k = d / Math.max(.15 * d, d - v * s - z * scale * c); return [u * k + w / 2, (v * c - z * scale * s) * k + h / 2]; };
+const ground = (x, y, z = 0) => { const { w, h } = size(), X = x - w / 2, Y = y - h / 2; if (!tip) return [cam.x + X / scale, cam.y + Y / scale]; const { ct, st, c, s, d } = angle, Z = z * scale, v = (Y * (d - Z * c) + d * Z * s) / Math.max(.25 * c * d, c * d + Y * s), u = X * (d - v * s - Z * c) / d; return [cam.x + (u * ct + v * st) / scale, cam.y + (v * ct - u * st) / scale]; };
+// How high the hill of a view stands at a place right now, in metres.
+function height(v, x, y) {
+  if (!tip || hidden || !v.hill || !v.result) return 0; const [c, r] = g.grid, u = Math.max(0, Math.min(1, (x + g.halfW) / g.halfW / 2)) * (c - 1), w = Math.max(0, Math.min(1, (y + g.halfH) / g.halfH / 2)) * (r - 1), a = Math.min(c - 2, Math.floor(u)), b = Math.min(r - 2, Math.floor(w)), p = u - a, q = w - b, f = v.hill, i = b * c + a;
+  const t = (f[i] * (1 - p) + f[i + 1] * p) * (1 - q) + (f[i + c] * (1 - p) + f[i + c + 1] * p) * q; return tip * v.top * Math.max(0, Math.min(1, (Math.min(v.at, v.span) - t) / v.span));
+}
+const stand = (v, n) => onto(g.x[n], g.y[n], height(v, g.x[n], g.y[n]));
+// The place a pointer is on: the first bit of hill in its way, or else the ground.
+function seenAt(v, x, y) { if (tip && v.hill && !hidden) for (let i = 60; i > 0; i--) { const z = v.top * i / 60, p = ground(x, y, z); if (height(v, ...p) >= z) return p; } return ground(x, y); }
+// Shapes the hill of a view: when each place was first explored, on a grid, evened out so that it rolls instead of jumping, and lowered to the ground at the edge of the map.
+function shape(v, first) {
+  const [c, r] = g.grid, N = c * r, from = v.alg.begins === "goal" ? goal : start; let far = 0, span = 1; for (const s of first) for (let n = 0; n < g.n; n++) if (s[n] >= 0) { if (s[n] + 1 > span) span = s[n] + 1; far = Math.max(far, Math.hypot(g.x[n] - g.x[from], g.y[n] - g.y[from])); }
+  if (!v.events.length) v.span = span; const T = v.span; v.top = Math.min(.24 * far, .26 * Math.min(g.halfW, g.halfH));
+  let sum = new Float32Array(N), many = new Float32Array(N); const X = (c - 1) / g.halfW / 2, Y = (r - 1) / g.halfH / 2;
+  for (let n = 0; n < g.n; n++) { const a = first[0][n], b = first[1][n], t = Math.min(T, a < 0 ? (b < 0 ? T : b) : b < 0 ? a : Math.min(a, b)), i = Math.max(0, Math.min(r - 1, Math.round((g.y[n] + g.halfH) * Y))) * c + Math.max(0, Math.min(c - 1, Math.round((g.x[n] + g.halfW) * X))); sum[i] += t; many[i]++; }
+  const seen = []; for (let n = 0; n < g.n; n++) if (first[0][n] >= 0 || first[1][n] >= 0) seen.push(n); const mid = (l) => { const s = Float32Array.from(l).sort(); return [s[Math.floor(s.length * .03)], s[Math.floor(s.length * .97)]]; }; v.reach = seen.length ? [...mid(seen.map((n) => g.x[n])), ...mid(seen.map((n) => g.y[n]))] : null;
+  const smooth = (f, k) => { const o = new Float32Array(N); for (let y = 0; y < r; y++) { let t = 0; for (let x = -k; x < c; x++) { if (x + k < c) t += f[y * c + x + k]; if (x - k > 0) t -= f[y * c + x - k - 1]; if (x >= 0) o[y * c + x] = t; } } const q = new Float32Array(N); for (let x = 0; x < c; x++) { let t = 0; for (let y = -k; y < r; y++) { if (y + k < r) t += o[(y + k) * c + x]; if (y - k > 0) t -= o[(y - k - 1) * c + x]; if (y >= 0) q[y * c + x] = t; } } return q; };
+  const near = (f) => smooth(smooth(f, 1), 2), wide = (f) => smooth(smooth(f, 5), 5), [a, b, A, B] = [near(sum), near(many), wide(sum), wide(many)], hill = v.hill = new Float32Array(N);      // where there are no streets, as in a park, it follows what lies around it
+  for (let i = 0; i < N; i++) { const x = i % c, y = Math.floor(i / c), e = Math.min(1, Math.min(x, c - 1 - x, y, r - 1 - y) / 9), k = e * e * (3 - 2 * e); hill[i] = T - (T - (a[i] + .004 * A[i] + 1e-3 * T) / (b[i] + .004 * B[i] + 1e-3)) * k; }
+  map.setHill(v.i, hill, T);
+}
+// Brings the whole hill into the picture, from side to side.
+function overview() { const on = shown().filter((v) => v.reach), of = (i, f) => f(...on.map((v) => v.reach[i])); if (!on.length) return both(); frameIn(of(0, Math.min), of(1, Math.max), of(2, Math.min), of(3, Math.max), 0, 0); }
+// On: the map tilts and the hill rises. Off: it lies down again, and the next time it starts from the front.
+function setHills(on) {
+  hills = on; $("hills").setAttribute("aria-pressed", on); if (on) { turn = FRONT.turn; lean = FRONT.lean; } $("front").hidden = true; if (!g) { tip = on ? 1 : 0; face(); return; }
+  if (on) for (const v of shown()) if (v.result && !hidden) lay(v); const was = { ...cam, scale, tip }; tip = on ? 1 : 0; face(); on && !hidden && clock >= finish - DRAW ? overview() : both(); const to = { ...cam, scale, tip }; if (still.matches) { dirty = true; return; }
+  Object.assign(cam, { x: was.x, y: was.y }); scale = was.scale; tip = was.tip; face(); glide = { was, to, t: 0 }; dirty = true;
+}
+function slide(dt) { if (!glide) return; const { was, to } = glide, t = glide.t = Math.min(1, glide.t + dt / .9), k = t * t * (3 - 2 * t), mix = (a, b) => a + (b - a) * k; tip = mix(was.tip, to.tip); if (to.lean) { turn = mix(was.turn, to.turn); lean = mix(was.lean, to.lean); } if (!glide.free) { cam.x = mix(was.x, to.x); cam.y = mix(was.y, to.y); scale = was.scale * (to.scale / was.scale) ** k; } if (t === 1) glide = null; face(); dirty = true; }
+// Turns the view, around the middle of the picture.
+function orbit(a, b) { if (!hills) return; if (glide) glide.to.lean ? (glide = null) : (glide.free = true); turn = Math.atan2(Math.sin(turn + a), Math.cos(turn + a)); lean = Math.max(0, Math.min(1.22, lean + b)); $("front").hidden = false; face(); dirty = true; }
+// The room the numbers and the controls take from the map they float on. Two maps above each other leave no room for that, so there they stand beside it.
+const tall = matchMedia("(max-width:760px) and (orientation:portrait)"), stacked = () => race && tall.matches, high = (q) => document.querySelector(q).getBoundingClientRect().height;
+const pads = () => { const up = hills ? Math.min(50, size().h * .12) : 0; return stacked() ? { t: up, b: 0 } : { t: (tall.matches ? Math.max(0, high(".view header") - 34) : 40) + up, b: high("footer") + 16 }; };
+
 const map = createMap(canvas), cam = { x: 0, y: 0 }, DRAW = 1.1;                   // DRAW: seconds the finished route takes to appear
 let g = null, cityId = null, start = 0, goal = 0, race = false, speed = kept.speed >= 1 / 16 && kept.speed <= 8 ? kept.speed : 1;
 let clock = 0, playing = false, finish = 1, scale = .05, px = 1, dirty = true, drag = null, best = null, hidden = false, sound = null, loud = kept.loud !== false;   // hidden: an end is being moved, so nothing of the search shows
@@ -73,6 +115,7 @@ function close(v) {
 function lay(v) {
   const r = v.result, total = r.checked, from = new Float32Array(g.m).fill(1e9), to = new Float32Array(g.m).fill(1e9), again = new Float32Array(g.m).fill(-1), first = [new Float64Array(g.n).fill(-1), new Float64Array(g.n).fill(-1)];
   for (let i = 0; i < total; i++) { const n = r.scans[i * 2], s = first[r.scans[i * 2 + 1]]; if (s[n] < 0) s[n] = i; }
+  v.hill = null; if (hills || tip) shape(v, first);
   const lo = stepping ? .5 : v.rate * .1, hi = stepping ? .5 : v.rate * .5, repeats = v.alg.id === "bellman" || v.alg.repairs;
   for (let i = 0; i < total; i++) {
     const n = r.scans[i * 2], side = r.scans[i * 2 + 1], net = side ? g.in : g.out;
@@ -98,7 +141,7 @@ function next(back) {
   for (const v of on) { const done = at(v) >= v.result.checked; if (done && !v.found && loud && v.result.path.length) sound?.arrive(v.i, on.length, sound.now?.()); v.found = done; }
   if (count >= all) { pressed = null; stepping = false; for (const v of on) lay(v); playing = !still.matches; return; }
   // Steps back when the search leaves the picture.
-  const { w, h } = size(), out = () => on.some((v) => { if (v.found || at(v) < 1) return false; const n = v.result.scans[at(v) * 2 - 2]; return Math.abs(g.x[n] - cam.x) * scale > w / 2 - 20 || Math.abs(g.y[n] - cam.y) * scale > h / 2 - 20; });
+  const { w, h } = size(), out = () => on.some((v) => { if (v.found || at(v) < 1) return false; const n = v.result.scans[at(v) * 2 - 2]; const [X, Y] = stand(v, n), p = pads(); return X < 20 || X > w - 20 || Y < p.t + 20 || Y > h - p.b - 20; });
   for (let i = 0; i < 20 && out(); i++) zoom(1 / 1.2);
 }
 function unstep() { if (!stepping) return; stepping = false; for (const v of shown()) lay(v); both(); dirty = true; }
@@ -177,7 +220,7 @@ async function open(id, ends, closed = []) {
     const city = unpack(data); map.setCity(city); g = city; shut = new Set(closed.filter((e) => e < g.m)); reprice(); landmarks(g); dash();
   } catch (e) { if (mine === open.now) { said.textContent = `Could not load ${title}. Pick it again to retry.`; $("city").selectedIndex = -1; console.error(e); } return; }
   said.hidden = true; for (const v of views) v.pins.forEach((p) => (p.hidden = false)); resize(); cover(); const [vx, vy] = seen(); start = nearest(g, -vx * .55, vy * .5); goal = nearest(g, vx * .55, -vy * .5);
-  if (ends && ends[0] !== ends[1] && ends.every((n) => n < g.n)) { [start, goal] = ends; both(); } keep();
+  if (ends && ends[0] !== ends[1] && ends.every((n) => n < g.n)) { [start, goal] = ends; } both(); keep();
   if (first) clear(); else rerun();
 }
 
@@ -185,15 +228,21 @@ async function open(id, ends, closed = []) {
 const size = () => views[0].box, seen = () => [Math.min(g.halfW, size().w / 2 / scale), Math.min(g.halfH, size().h / 2 / scale)];
 function resize() {
   const o = canvas.getBoundingClientRect(); px = Math.min(devicePixelRatio || 1, 2); const w = Math.round(o.width * px), h = Math.round(o.height * px); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-  for (const v of shown()) { const r = v.area.getBoundingClientRect(); v.box = { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }; } dirty = true;
+  for (const v of shown()) { const r = v.area.getBoundingClientRect(); v.box = { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }; } face(); dirty = true;
 }
 function cover() { const { w, h } = size(); scale = Math.max(w / g.halfW, h / g.halfH) / 2; cam.x = cam.y = 0; }
-function hold() { if (!g) return; const { w, h } = size(), least = Math.min(w / g.halfW, h / g.halfH) / 2 * .9; scale = Math.min(1.5, Math.max(least, scale)); cam.x = Math.max(-g.halfW, Math.min(g.halfW, cam.x)); cam.y = Math.max(-g.halfH, Math.min(g.halfH, cam.y)); dirty = true; }
-function zoom(f, x = size().w / 2, y = size().h / 2) { const { w, h } = size(), mx = cam.x + (x - w / 2) / scale, my = cam.y + (y - h / 2) / scale; scale *= f; hold(); cam.x = mx - (x - w / 2) / scale; cam.y = my - (y - h / 2) / scale; hold(); }
+function hold() { if (!g) return; const { w, h } = size(), least = Math.min(w / g.halfW, h / g.halfH) / 2 * .9; scale = Math.min(1.5, Math.max(hills ? least * .7 : least, scale)); cam.x = Math.max(-g.halfW, Math.min(g.halfW, cam.x)); cam.y = Math.max(-g.halfH, Math.min(g.halfH, cam.y)); dirty = true; }
+function zoom(f, x = size().w / 2, y = size().h / 2) { if (glide) glide.free = true; const a = ground(x, y); scale *= f; hold(); const b = ground(x, y); cam.x += a[0] - b[0]; cam.y += a[1] - b[1]; hold(); }
 // Steps back until a whole route fits: the fastest one can swing far out, to a ring road.
-function fit(path) { if (!path.length) return; const { w, h } = size(), xs = path.map((n) => g.x[n]), ys = path.map((n) => g.y[n]), a = Math.min(...xs), b = Math.max(...xs), c = Math.min(...ys), d = Math.max(...ys); if (Math.max(cam.x - a, b - cam.x) * scale < w / 2 - 12 && Math.max(cam.y - c, d - cam.y) * scale < h / 2 - 12) return; scale = Math.min(scale, (w - 60) / (b - a), (h - 60) / (d - c)); cam.x = (a + b) / 2; cam.y = (c + d) / 2; hold(); }
+function fit(path) { if (!path.length) return; const xs = path.map((n) => g.x[n]), ys = path.map((n) => g.y[n]); frameIn(Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys), 12, 60); }
+// Moves the map only when this part of it isn't all in view, clear of what floats on it.
+function frameIn(a, b, c, d, edge, room) {
+  const { w, h } = size(), p = pads(), fits = () => [[a, c], [a, d], [b, c], [b, d]].every(([x, y]) => { const [X, Y] = onto(x, y); return X > edge && X < w - edge && Y > p.t + edge && Y < h - p.b - edge; });
+  if (fits()) return; scale = Math.min(scale, (w - room) / (b - a || 1), Math.max(60, h - p.t - p.b - room) / (d - c || 1)); const mid = () => { cam.x = (a + b) / 2; cam.y = (c + d) / 2; [cam.x, cam.y] = ground(w / 2, h / 2 - (p.t - p.b) / 2); hold(); };
+  mid(); for (let i = 0; i < 12 && tip && !fits(); i++) { scale /= 1.07; mid(); }
+}
 // Moves the map just enough to have both ends in view.
-function both() { const { w, h } = size(), a = Math.abs(g.x[start] - g.x[goal]), b = Math.abs(g.y[start] - g.y[goal]), cx = (g.x[start] + g.x[goal]) / 2, cy = (g.y[start] + g.y[goal]) / 2; if ([start, goal].every((n) => Math.abs(g.x[n] - cam.x) * scale < w / 2 - 30 && Math.abs(g.y[n] - cam.y) * scale < h / 2 - 30)) return; scale = Math.min(scale, (w - 90) / a, (h - 90) / b); cam.x = cx; cam.y = cy; hold(); }
+function both() { const [a, b] = [g.x[start], g.x[goal]].sort((p, q) => p - q), [c, d] = [g.y[start], g.y[goal]].sort((p, q) => p - q); frameIn(a, b, c, d, 30, 90); }
 
 const say = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 const ratio = (r) => (r < 1.0005 ? (rival ? "fastest" : "shortest") : r < 2 ? `${((r - 1) * 100).toFixed(r < 1.0995 ? 1 : 0)}% ${rival ? "slower" : "longer"}` : `${r.toFixed(r < 9.95 ? 1 : 0)}× as long`);
@@ -209,6 +258,7 @@ function name(v, found, over) {
 }
 function tell(v, s) { for (const k of ["length", "ratio", "time", "efficient"]) say(v.stats[k], s[k] ?? ""); say(v.stats.route.firstChild, s.route ?? ""); v.stats.route.hidden = !s.route; say(v.stats.live.lastChild, s.live ? whole(s.live) : ""); v.stats.live.hidden = !s.live; v.stats.length.classList.toggle("drawn", !!s.length?.endsWith("km")); say(v.stats.queue, s.queue === undefined ? "" : whole(s.queue)); say(v.stats.checked.firstChild, whole(s.checked ?? 0)); }
 function step(dt) {
+  slide(dt);
   if (playing) { clock += dt * (clock < finish ? speed : 1); if (clock > finish + 60) clock -= 20 / .55; }      // the pulse along the found route goes on until something new starts; .55 is its beat in map.js
   let busy = false; if (pressed) { pressed.t += dt; while (pressed.t > .35) { pressed.t -= 1 / (10 * speed); pressed.ran = true; next(); } }
   for (const v of shown()) {
@@ -220,61 +270,76 @@ function step(dt) {
   let over = !!rival && !hidden;      // the shortest route shows once every search is done, so it gives nothing away
   for (const v of shown()) if (over && (stepping ? at(v) < v.result.checked : clock < v.time)) over = false;
   for (const v of shown()) {
-    const look = { box: v.box, cam, scale, px, now: -1, rate: 1, total: 1, dim: 1, colour: rgb(v.alg.colour), ripples: v.ripples, calm: true };
-    if (g) [start, goal].forEach((n, k) => (v.pins[k].style.transform = `translate(${(g.x[n] - cam.x) * scale + v.box.w / 2}px,${(g.y[n] - cam.y) * scale + v.box.h / 2}px)`));
+    v.at = g && !hidden && v.result ? at(v) : 0; const look = { tip, tilt: tip ? { ...angle, high: v.hill && !hidden ? v.top * tip : 0 } : null, box: v.box, cam, scale, px, now: -1, rate: 1, total: 1, dim: 1, colour: rgb(v.alg.colour), ripples: v.ripples, calm: true };
+    if (g) [start, goal].forEach((n, k) => (v.pins[k].style.transform = `translate(${stand(v, n).join("px,")}px)`));
     if (!g || hidden) { map.draw(v.i, { ...look, ripples: [] }); tell(v, {}); v.mine.hidden = v.short.hidden = v.now.hidden = true; continue; }
     const r = v.result, p = at(v), done = stepping && p >= r.checked, after = stepping ? (done ? 9 : -1) : clock - v.time, one = stepping && !done && p > 0;
-    if (v.now.hidden === one) v.now.hidden = !one; if (one) { const k = r.scans[p * 2 - 2]; v.now.style.transform = `translate(${(g.x[k] - cam.x) * scale + v.box.w / 2}px,${(g.y[k] - cam.y) * scale + v.box.h / 2}px)`; }
+    if (v.now.hidden === one) v.now.hidden = !one; if (one) { const k = r.scans[p * 2 - 2]; v.now.style.transform = `translate(${stand(v, k).join("px,")}px)`; }
     // The found route stands out by dimming the search. Among coloured streets it dims less, or it would be hard to see where the search has been.
     map.draw(v.i, { ...look, now: done ? r.checked + DRAW * v.rate + 1 : Math.max(-1, p), rate: stepping ? 5 : v.rate, total: r.checked, dim: 1 - (rival && jam.on && jam.colours ? .15 : .42) * Math.max(0, Math.min(1, after / .8)), rival: over, calm: still.matches || stepping || (!playing && clock >= finish) });
     const n = Math.max(0, Math.min(r.checked, Math.round(p))), run = { checked: v.since && n >= v.since ? n - v.since : n, queue: r.peak[Math.min(n, r.peak.length) - 1] };
     name(v, !!rival && after >= 0, over);
     tell(v, after < 0 ? { ...run, live: run.queue } : !r.path.length ? { ...run, length: rival ? "" : "no way through", time: ms(r.ms) } : { ...run, ...(rival ? {} : { length: km(r.length), ratio: ratio(r.length / best.length) }), time: ms(r.ms), route: whole(r.path.length), efficient: v.since ? "" : share(best.path.length / r.checked) });
   }
-  const done = g ? Math.min(1, clock / finish) : 0, label = playing && clock < finish ? "Pause" : clock >= finish && !waiting ? "Play again" : "Play"; $("seek").value = done * 1000; $("seek").style.setProperty("--at", done * 100 + "%");
+  const done = g ? Math.min(1, clock / finish) : 0, label = playing && clock < finish ? "Pause" : clock >= finish && !waiting ? "Play again" : "Play"; $("seek").value = done * 1000; $("seek").style.setProperty("--at", done * 100 + "%"); $("main").style.setProperty("--done", done); $("main").style.setProperty("--c", shown()[0].alg.colour); aside();
   if ($("play").ariaLabel !== label) { $("play").ariaLabel = label; $("play-icon").setAttribute("d", label === "Pause" ? "M6 4h4v16H6zM14 4h4v16h-4z" : label === "Play" ? "M7 4l13 8-13 8z" : "M12 5V1L6 6l6 5V7.5a5.5 5.5 0 1 1-5.5 5.5H4a8 8 0 1 0 8-8z"); }
 }
+// The controls step aside while a search runs, and come back with the pointer, a key, or the route.
+let moved = 0; for (const e of ["pointermove", "pointerdown", "keydown"]) addEventListener(e, () => { moved = performance.now(); aside(); }, true);
+function aside() { const c = $("main").classList, run = playing && clock < finish; c.toggle("aside", run && !stacked() && performance.now() - moved > 1400); }
 let last = 0, skip = false; const frame = (t) => { if (playing && clock > finish + 2 && (skip = !skip)) return requestAnimationFrame(frame);      // the pulse alone needs only half the pictures, which spares the battery
   if (!globalThis.pathfinder.manual) step(Math.min(.05, (t - last) / 1000 || 0)); last = t; requestAnimationFrame(frame); };
 
 // ---------- hands: drag the map, drag an end, tap to move the nearest end, wheel or pinch to zoom ----------
 function hands(v) {
-  const fingers = new Map(), at = (e) => { const r = v.area.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, spot = ([x, y]) => nearest(g, cam.x + (x - v.box.w / 2) / scale, cam.y + (y - v.box.h / 2) / scale);
-  const place = (n) => [(g.x[n] - cam.x) * scale + v.box.w / 2, (g.y[n] - cam.y) * scale + v.box.h / 2], off = (n, p) => { const q = place(n); return Math.hypot(q[0] - p[0], q[1] - p[1]); };
+  const fingers = new Map(), at = (e) => { const r = v.area.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, spot = (p) => nearest(g, ...seenAt(v, ...p));
+  const place = (n) => stand(v, n), off = (n, p) => { const q = place(n); return Math.hypot(q[0] - p[0], q[1] - p[1]); };
   // Closing roads: the pointer is a small brush, and everything it touches closes when it lifts. If all it touches first is closed already, it reopens.
-  const real = ([x, y]) => [cam.x + (x - v.box.w / 2) / scale, cam.y + (y - v.box.h / 2) / scale];
+  const real = (p) => seenAt(v, ...p);
   const brush = (a, b, e) => { const s = under(g, ...real(a), ...real(b), (e.pointerType === "touch" ? 14 : 8) / scale), d = drag?.brush ?? { all: new Set() }; if (d.open == null && s.length) d.open = s.every((k) => shut.has(k)); for (const k of s) if (shut.has(k) === d.open) d.all.add(k); map.setHint(d.all, routes(), d.open ? [.62, .64, .68] : [1, .36, .28]); dirty = true; };
-  v.area.addEventListener("pointerdown", (e) => { if (!g || e.button) return; v.area.setPointerCapture(e.pointerId); fingers.set(e.pointerId, at(e)); if (drag?.brush) map.setHint([]); drag = fingers.size === 1 ? (closing ? { brush: { all: new Set(), open: null } } : { from: at(e) }) : { moved: true }; if (drag.brush) brush(at(e), at(e), e); });
+  // With the hills on, the right mouse button, or Ctrl and the left one, turns the view: sideways spins it, up and down tilts it. On a Mac, Ctrl and a click arrive as a right click.
+  const turns = (e) => e.pointerType === "mouse" && (e.button === 2 || (e.button === 0 && e.ctrlKey)); v.area.addEventListener("contextmenu", (e) => { if (hills) e.preventDefault(); });
+  v.area.addEventListener("pointerdown", (e) => { if (g && hills && turns(e) && !drag) { e.preventDefault(); v.area.setPointerCapture(e.pointerId); fingers.set(e.pointerId, at(e)); drag = { orbit: true }; v.area.classList.add("drag"); return; }
+    if (!g || e.button) return; v.area.setPointerCapture(e.pointerId); fingers.set(e.pointerId, at(e)); if (drag?.brush) map.setHint([]); drag = fingers.size === 1 ? (closing ? { brush: { all: new Set(), open: null } } : { from: at(e) }) : { moved: true }; if (drag.brush) brush(at(e), at(e), e); });
   v.area.addEventListener("pointerleave", () => { if (g && closing && !drag) { map.setHint([]); dirty = true; } });
   v.area.addEventListener("pointermove", (e) => {
     const was = fingers.get(e.pointerId), now = at(e); if (g && closing && !drag && e.pointerType !== "touch") brush(now, now, e); if (!was || !g || !drag) return;
+    if (drag.orbit) { orbit((now[0] - was[0]) * -.006, (now[1] - was[1]) * -.005); fingers.set(e.pointerId, now); return; }
     if (drag.brush) { brush(was, now, e); fingers.set(e.pointerId, now); return; }
-    if (fingers.size === 1) { if (!drag.moved && Math.hypot(now[0] - drag.from[0], now[1] - drag.from[1]) < 6) return; drag.moved = true; v.area.classList.add("drag"); cam.x -= (now[0] - was[0]) / scale; cam.y -= (now[1] - was[1]) / scale; hold(); }
-    else { const o = [...fingers].find(([k]) => k !== e.pointerId)[1], d0 = Math.hypot(was[0] - o[0], was[1] - o[1]), d1 = Math.hypot(now[0] - o[0], now[1] - o[1]); cam.x -= (now[0] - was[0]) / 2 / scale; cam.y -= (now[1] - was[1]) / 2 / scale; zoom(d1 / (d0 || 1), (now[0] + o[0]) / 2, (now[1] + o[1]) / 2); }
+    if (fingers.size === 1) { if (!drag.moved && Math.hypot(now[0] - drag.from[0], now[1] - drag.from[1]) < 6) return; drag.moved = true; v.area.classList.add("drag"); if (glide) glide.free = true; const a = ground(...was), b = ground(...now); cam.x -= b[0] - a[0]; cam.y -= b[1] - a[1]; hold(); }
+    else {      // two fingers: pinch to zoom and, among the hills, twist to spin, or move both up or down to tilt
+      const o = [...fingers].find(([k]) => k !== e.pointerId)[1], d0 = Math.hypot(was[0] - o[0], was[1] - o[1]), d1 = Math.hypot(now[0] - o[0], now[1] - o[1]), mx = (now[0] + o[0]) / 2, my = (now[1] + o[1]) / 2, dx = (now[0] - was[0]) / 2, dy = (now[1] - was[1]) / 2;
+      if (hills) {
+        const twist = Math.atan2(now[1] - o[1], now[0] - o[0]) - Math.atan2(was[1] - o[1], was[0] - o[0]), way = Math.atan2(Math.sin(twist), Math.cos(twist)), t = drag.two ??= { up: 0, side: 0 };
+        if (!t.kind) { t.up += dy; t.side += Math.abs(d1 - d0) / 2 + Math.abs(way) * d1 / 2; t[e.pointerId] = (t[e.pointerId] ?? 0) + dy * 2; const l = [...fingers.keys()].map((k) => t[k] ?? 0); if (Math.abs(t.up) > 9 && l[0] * l[1] > 0 && Math.min(Math.abs(l[0]), Math.abs(l[1])) > 5) t.kind = "tilt"; else if (t.side > 16 && Math.abs(t.up) < t.side) t.kind = "spin"; }
+        if (t.kind === "tilt") orbit(0, dy * -.008); else if (t.kind) { if (way) orbit(way, 0); zoom(d1 / (d0 || 1), mx, my); }
+      } else { const a = ground(mx - dx, my - dy), b = ground(mx, my); cam.x -= b[0] - a[0]; cam.y -= b[1] - a[1]; zoom(d1 / (d0 || 1), mx, my); }
+    }
     fingers.set(e.pointerId, now);
   });
-  const lift = (e) => { if (!fingers.delete(e.pointerId)) return; v.area.classList.remove("drag");
+  const lift = (e) => { if (!fingers.delete(e.pointerId)) return; v.area.classList.remove("drag"); if (drag?.orbit) { drag = null; return; }
     if (drag?.brush) { const { all, open } = drag.brush; drag = null; if (g && e.type === "pointerup" && all.size) { for (const k of all) open ? shut.delete(k) : shut.add(k); changed(); } else if (g) { map.setHint([]); dirty = true; } return; }
     const tap = e.type === "pointerup" && drag && !drag.moved && g; if (!fingers.size) drag = null; if (tap) { const p = at(e); if (put(off(start, p) < off(goal, p) ? 0 : 1, spot(p))) rerun(); } };
   v.area.addEventListener("pointerup", lift); v.area.addEventListener("pointercancel", lift);
   v.area.addEventListener("wheel", (e) => { e.preventDefault(); if (g) zoom(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0016)), ...at(e)); }, { passive: false });
   v.pins.forEach((pin, which) => {
     const now = () => (which ? goal : start);
-    pin.addEventListener("pointerdown", (e) => { e.stopPropagation(); if (!g || e.button) return; pin.setPointerCapture(e.pointerId); const p = at(e), q = place(now()); drag = { pin, dx: q[0] - p[0], dy: q[1] - p[1] }; });
+    pin.addEventListener("pointerdown", (e) => { if (hills && turns(e)) return; e.stopPropagation(); if (!g || e.button) return; pin.setPointerCapture(e.pointerId); const p = at(e), q = place(now()); drag = { pin, dx: q[0] - p[0], dy: q[1] - p[1] }; });
     pin.addEventListener("pointermove", (e) => {       // only the end moves; the search waits for the drop
       if (drag?.pin !== pin) return; const [x, y] = at(e); drag.to = [x + drag.dx, y + drag.dy]; if (drag.asked) return; drag.asked = true;
       requestAnimationFrame(() => { if (drag?.pin !== pin || !g) return; drag.asked = false; if (put(which, spot(drag.to))) drag.moved = true; });
     });
     const drop = () => { if (drag?.pin !== pin) return; const m = drag.moved || (drag.to && g && put(which, spot(drag.to))); drag = null; if (m) rerun(); }; pin.addEventListener("pointerup", drop); pin.addEventListener("pointercancel", drop);
-    pin.addEventListener("keydown", (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d || !g) return; e.preventDefault(); if (put(which, nearest(g, g.x[now()] + d[0] * 30 / scale, g.y[now()] + d[1] * 30 / scale))) { clearTimeout(put.wait); put.wait = setTimeout(() => hidden && rerun(), 600); } });
+    pin.addEventListener("keydown", (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d || !g) return; e.preventDefault(); const c = Math.cos(turn * tip), s = Math.sin(turn * tip); if (put(which, nearest(g, g.x[now()] + (d[0] * c + d[1] * s) * 30 / scale, g.y[now()] + (d[1] * c - d[0] * s) * 30 / scale))) { clearTimeout(put.wait); put.wait = setTimeout(() => hidden && rerun(), 600); } });
   });
 }
 $("random").onclick = () => {
   if (!g) return; const [vx, vy] = seen(), one = () => nearest(g, cam.x + (Math.random() * 1.7 - .85) * vx, cam.y + (Math.random() * 1.6 - .8) * vy); let a, b, i = 0;
   do { a = one(); b = one(); } while ((a === b || Math.hypot(g.x[a] - g.x[b], g.y[a] - g.y[b]) < Math.max(vx, vy) * .8) && i++ < 40); if (a === b) return; start = a; goal = b; rerun();
 };
-function setRace(on) { race = on; $("race").setAttribute("aria-pressed", on); $("main").classList.toggle("race", on); $("views").replaceChildren(...shown().map((v) => v.el)); resize(); if (g) { both(); rerun(); } }
-$("race").onclick = () => setRace(!race);
+function setRace(on) { race = on; $("race").setAttribute("aria-pressed", on); $("main").classList.toggle("race", on); stack(); $("views").replaceChildren(...shown().map((v) => v.el)); resize(); if (g) { both(); rerun(); } }
+$("race").onclick = () => setRace(!race); $("hills").onclick = () => setHills(!hills); $("front").onclick = () => { $("front").hidden = true; glide = { was: { tip, turn, lean }, to: { tip: 1, ...FRONT }, t: still.matches ? 1 : 0, free: true }; dirty = true; };
+function stack() { $("main").classList.toggle("stack", stacked()); } tall.onchange = () => { stack(); resize(); };
 function toggle() { if (!g) return; if (stepping && clock < finish) unstep(); if (hidden) show(true); else if (waiting) again(); else if (clock >= finish) patched() ? show(true) : begin(true); else playing = !playing; dirty = true; }
 $("play").onclick = toggle; $("auto").setAttribute("aria-pressed", auto); $("auto").onclick = () => { auto = !auto; $("auto").setAttribute("aria-pressed", auto); keep(); if (auto && (!playing || hidden || waiting || clock >= finish)) toggle(); };   // on, it starts the search too; off, whatever runs goes on
 $("seek").addEventListener("input", (e) => { if (!g || hidden) return; unstep(); playing = false; clock = e.target.value / 1000 * finish; for (const v of shown()) { v.found = clock >= v.time; v.ripples = []; } playing = clock >= finish && !still.matches; dirty = true; });
@@ -302,8 +367,8 @@ for (const [id, n] of CITIES) $("city").add(new Option(n, id));
 $("city").onchange = (e) => { first = false; open(e.target.value); };
 addEventListener("hashchange", () => { const link = read(); if (link) { g = null; use(link); open(link.city, link.ends, link.shut); } });
 $("link").hidden = window.top !== window;        // inside another page the address isn't ours to copy
-$("link").onclick = async () => { mark(); try { await navigator.clipboard.writeText(location.href); $("link").textContent = "Copied"; } catch { $("link").textContent = "It's in the address bar"; } clearTimeout($("link").t); $("link").t = setTimeout(label, 1600); };
-const small = matchMedia("(max-width:430px)"), label = () => { $("auto").textContent = small.matches ? "Auto" : "Auto-run"; $("link").textContent = small.matches ? "Link" : "Copy link"; }; small.onchange = label; label();
+$("link").onclick = async () => { mark(); try { await navigator.clipboard.writeText(location.href); $("link").textContent = "Copied"; $("link").classList.add("done"); } catch { $("link").textContent = "It's in the address bar"; } clearTimeout($("link").t); $("link").t = setTimeout(label, 1600); };
+const small = matchMedia("(max-width:430px)"), label = () => { $("auto").textContent = small.matches ? "Auto" : "Auto-run"; $("link").textContent = "Copy link"; $("link").classList.remove("done"); }; small.onchange = label; label();
 canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); $("wait").hidden = false; $("wait").textContent = "The graphics stopped. Reload the page to go on."; });
 
 // For the tools that take pictures: manual stops the page's own clock, and step moves it by hand.
@@ -317,11 +382,11 @@ $("begin").onclick = go; $("help").onclick = () => greet(!hello.open); if (!met)
 // The outline that shows where the keyboard is appears only for someone moving around with Tab.
 addEventListener("keydown", (e) => { if (e.key === "Tab") document.documentElement.classList.add("tab"); }, true); addEventListener("pointerdown", () => document.documentElement.classList.remove("tab"), true);
 // where: a junction's place in the first map. roads: the streets looked at in the first so many junctions. around: the streets that touch a junction, written as in the link.
-globalThis.pathfinder = { manual: false, where: (n) => [(g.x[n] - cam.x) * scale + size().w / 2, (g.y[n] - cam.y) * scale + size().h / 2],
+globalThis.pathfinder = { manual: false, where: (n) => stand(views[0], n),
   roads: (f) => Array.from({ length: g.m }, (_, e) => e).filter(looked(g, views[0].result.scans, f)),
   under: (x, y, r) => under(g, cam.x + (x - size().w / 2) / scale, cam.y + (y - size().h / 2) / scale, cam.x + (x - size().w / 2) / scale, cam.y + (y - size().h / 2) / scale, r / scale),
   around: (n) => { let last = 0; return Array.from({ length: g.m }, (_, e) => e).filter((e) => g.from[e] === n || g.to[e] === n).map((e) => { const d = e - last; last = e; return d.toString(36); }).join("."); },
-  go, zoom, step, sing(s) { sound = s; loud = true; }, createSound, get state() { return { ready: !!g, cityId, race, hidden, clock, finish, playing, scale, start, goal, stepping, count, closing, waiting, shut: [...shut], speed, cam: { ...cam }, views: shown().map((v) => ({ alg: v.alg.id, checked: v.result?.checked, length: v.result?.length, since: v.since, base: v.base, path: v.result?.path, time: v.time, ripples: v.ripples.length, box: v.box, peak: v.result?.peak.at(-1) })) }; } };
+  go, zoom, step, orbit, heightAt: (n) => height(views[0], g.x[n], g.y[n]), apart: (a, b) => Math.hypot(g.x[a] - g.x[b], g.y[a] - g.y[b]), sing(s) { sound = s; loud = true; }, createSound, get state() { return { ready: !!g, cityId, race, hidden, hills, turn, lean, tip, clock, finish, playing, scale, start, goal, stepping, count, closing, waiting, shut: [...shut], speed, cam: { ...cam }, views: shown().map((v) => ({ alg: v.alg.id, checked: v.result?.checked, length: v.result?.length, since: v.since, base: v.base, path: v.result?.path, time: v.time, ripples: v.ripples.length, box: v.box, peak: v.result?.peak.at(-1) })) }; } };
 // Browsers may show a copy of the page that is up to ten minutes old. So it asks for the newest one, and if the stamps in it differ, it loads itself again. The address keeps the trip. Once per version, so it can't go round in circles.
 const stamps = (html) => (html.match(/\w+\.(js|css)\?v=\w+/g) ?? []).join(), here = stamps([...document.querySelectorAll("script,link")].map((e) => e.outerHTML).join());
 if (here) fetch(location.href, { cache: "no-cache" }).then((r) => (r.ok ? r.text() : "")).then((html) => { const newest = stamps(html), tried = sessionStorage.getItem("city-pathfinder-tried") ?? ""; if (newest && newest !== here && !tried.includes(newest)) { sessionStorage.setItem("city-pathfinder-tried", tried + newest + " "); location.reload(); } }).catch(() => {});

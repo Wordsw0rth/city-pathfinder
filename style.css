@@ -18,22 +18,32 @@ main{height:100%;position:relative;display:flex;flex-direction:column}
 #views{flex:1;position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);min-height:0}
 .view{display:flex;flex-direction:column;min-height:0}
 .view+.view{border-left:1px solid var(--line)}
-.view header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 20px;background:var(--bg);position:relative;z-index:2}
-.view select{color:var(--c)}
-.pick{flex:none;display:flex;align-items:center}
-.info{width:40px;margin:-2px 0 0 -6px;padding:0;display:grid;place-items:center}.info[aria-expanded=true]{color:var(--ink)}
+/* The numbers stand on the map: the count is the headline, and everything else is small below it. */
+.view{position:relative}
+.view header{position:absolute;z-index:2;left:0;top:0;width:max-content;max-width:100%;min-width:230px;padding:10px 34px 34px 24px;display:flex;flex-direction:column;align-items:flex-start;font-size:15px;line-height:1.55;white-space:nowrap;color:var(--dim);pointer-events:none;background:radial-gradient(100% 100% at 0 0,rgba(13,14,16,.94),rgba(13,14,16,.66) 55%,rgba(13,14,16,0) 100%)}
+.view header :is(button,select,.about,.box,[title]){pointer-events:auto}
+.view select{color:var(--c);font-size:19px;height:38px}
+.pick{flex:none;display:flex;align-items:center;order:0}
+.info{width:40px;height:38px;margin:-2px 0 0 -6px;padding:0;display:grid;place-items:center}.info[aria-expanded=true]{color:var(--ink)}
 .info i{width:17px;height:17px;border:1.5px solid;border-radius:50%;font:600 11px/14.5px Georgia,serif;text-align:center}
-.about{position:absolute;left:12px;top:calc(100% + 8px);width:290px;max-width:calc(100% - 24px);padding:10px 14px 11px;background:var(--bg);border:1px solid var(--line);border-radius:8px;font-size:15px;line-height:1.4}
+.about{position:absolute;left:calc(100% + 4px);top:14px;width:290px;padding:10px 14px 11px;background:var(--bg);border:1px solid var(--line);border-radius:8px;font-size:15px;line-height:1.4;white-space:normal;color:var(--ink)}
 .about p+p{margin-top:5px;color:var(--c)}
-.stats{min-height:20px;display:flex;gap:18px;color:var(--dim);font-size:15px;white-space:nowrap}
-.way{display:contents}.way span:empty{display:none}.stats .perf{order:4}
-.stats .length,.stats .ratio,.stats .route,.stats .checked{color:var(--ink)}
-.stats .checked{min-width:176px;text-align:right}.stats b{font-weight:inherit}em{font-style:normal}
-/* The two routes, by name. They have their own row where the bar is too narrow, and the row is there from the start, so the map doesn't jump when a route is found. */
-.routes{display:none;gap:22px;min-height:20px;font-size:15px;white-space:nowrap;color:var(--dim)}.timed .routes{display:flex}.routes span[hidden]{display:none}
+.stats{display:contents}.stats b{font-weight:inherit}em{font-style:normal}
+.stats .length,.stats .ratio,.stats .route{color:var(--ink)}
+.stats .checked{order:1}.stats .checked b{display:block;font-size:54px;line-height:1;letter-spacing:-.02em;color:var(--ink);margin:2px 0 1px -2px}
+.way{order:2;display:flex;gap:10px;margin-top:8px}.way:has(.length:empty){display:none}.route{order:4}.live{order:5;margin-top:8px}.perf{order:6;margin-top:4px}
+/* The two routes, by name. */
+.routes{order:3;display:none;flex-direction:column;margin-top:8px;font-size:15px}.timed .routes{display:flex}.routes:not(:has(>span:not([hidden]))){display:none}.routes span[hidden]{display:none}
 .routes b{font-weight:inherit}.routes u{text-decoration:none;color:var(--ink)}.routes i,#main:not(.race) .drawn::before{content:"";display:inline-block;width:20px;height:3px;border-radius:2px;margin-right:9px;vertical-align:4px;background:#9ea6b3}.routes .mine i,#main:not(.race) .drawn::before{background:#fff;box-shadow:0 0 5px 1px var(--c)}
-.timed:not(.race) .stats{order:1}.timed:not(.race) .routes{margin-left:auto}.timed.race .view header{flex-wrap:wrap;gap:0 16px;padding-bottom:9px}.race .routes{order:1;width:100%;justify-content:flex-end}
-.area{flex:1;position:relative;overflow:hidden;touch-action:none;cursor:pointer}
+/* The performance numbers wait in a small window, or stand below the others once Performance was clicked. */
+.perf{position:relative}.more{position:relative;height:auto;padding:0}.more[aria-expanded=true]{color:var(--ink)}.more:before{content:"";position:absolute;inset:-7px -12px}
+.box{display:none;position:absolute;z-index:3;left:calc(100% + 14px);top:-10px;width:196px;padding:9px 14px;background:var(--bg);border:1px solid var(--line);border-radius:8px;font-size:15px;line-height:1.75}
+.box:before{content:"";position:absolute;inset:0 100% 0 -16px}      /* so the pointer can go there */
+.box>span{display:flex;justify-content:space-between}.box span span{color:var(--ink)}.box span span:empty:after{content:"\2013"}.more[aria-expanded=true]+.box{display:block}
+@media(hover:hover) and (pointer:fine){#main:not(.pinned) .perf:hover .box{display:block}}
+#main.pinned .box{display:block;position:static;width:150px;padding:0;border:0;background:none;line-height:1.55}#main.pinned .box:before{display:none}#main.pinned .box span span{color:inherit}#main.pinned .live{display:none}
+
+.area{height:100%;position:relative;overflow:hidden;touch-action:none;cursor:pointer}
 .area.drag{cursor:grabbing}.closing .area{cursor:crosshair}
 .now{position:absolute;left:-9px;top:-9px;width:18px;height:18px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 2px var(--bg),0 0 14px 3px var(--c);pointer-events:none}.now[hidden]{display:none}
 .pin{position:absolute;left:0;top:0;width:44px;height:44px;margin:-22px;padding:0;display:grid;place-items:center;touch-action:none;cursor:grab;will-change:transform}
@@ -43,75 +53,59 @@ main{height:100%;position:relative;display:flex;flex-direction:column}
 #hello{position:fixed;inset:0;margin:auto;height:fit-content;z-index:3;width:340px;max-width:calc(100% - 32px);padding:20px 22px 18px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;line-height:1.45}
 #hello h1{margin:0 0 8px;font-size:18px;font-weight:600}#hello p{color:#c3c6cc}#hello p+p{margin-top:9px}
 #hello i{display:inline-block;width:11px;height:11px;margin:0 2px;border-radius:50%;border:3px solid #fff}#hello .diamond{width:9px;height:9px;border:0;border-radius:2px;background:#fff;transform:rotate(45deg);margin:0 3px}
+#hello #credit{margin-top:14px;font-size:13.5px;color:var(--dim)}#credit a{color:inherit}
 #hello button{display:block;width:100%;height:42px;margin-top:16px;color:var(--ink);border:1px solid #3a3d44;border-radius:8px;font-weight:600}
 #wait{position:absolute;left:0;right:0;top:46%;text-align:center;padding:0 20px;color:var(--dim);pointer-events:none}
 
-footer{position:relative;display:flex;align-items:center;gap:6px;padding:2px 10px 2px 20px;background:var(--bg)}
-footer div{display:flex;align-items:center;gap:6px}.when{flex:1}footer button{white-space:nowrap}
-/* Four sections with a thin line between them: the trip, how to search it, the playback, and the page itself. */
-.mode:before,.when:before,.page:before,#steady:before{content:"";width:1px;height:18px;margin:0 8px;background:#33363c}
-#steady{position:relative;margin-left:16px}#steady:before{position:absolute;left:-11px;top:13px;margin:0}
+/* One small panel with the controls floats on the map: the playback, and below it the trip, how to search it, and the page itself. */
+#views{position:absolute;inset:0}
+footer{position:absolute;z-index:3;left:0;right:0;bottom:16px;margin:0 auto;width:min(860px,calc(100% - 32px));display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;padding:3px 8px 3px 12px;transition:opacity .45s cubic-bezier(.32,.72,0,1),translate .45s cubic-bezier(.32,.72,0,1)}
+footer:before{content:"";position:absolute;inset:0;z-index:-1;border-radius:14px;background:rgba(18,19,22,.9);box-shadow:0 0 0 1px rgba(255,255,255,.07),0 10px 34px rgba(0,0,0,.42)}
+@media(hover:hover) and (pointer:fine){footer:before{background:rgba(18,19,22,.74);backdrop-filter:blur(14px)}}
+footer div{display:flex;align-items:center;gap:6px}footer button{white-space:nowrap;font-size:15px;height:40px;padding:0 9px}select#city{height:40px;font-size:15px;margin-left:8px}label{color:var(--dim);font-size:15px}
+.when{flex:1 0 100%;margin-bottom:-3px}.mode{order:2}.trip{order:1}.page{order:3;margin-left:auto}
+.mode:before,#steady:before{content:"";width:1px;height:18px;margin:0 6px;background:#33363c}#steady{position:relative;margin-left:16px}#steady:before{position:absolute;left:-11px;top:11px;margin:0}
 #step{user-select:none;-webkit-user-select:none;touch-action:manipulation}
-#play{color:var(--ink);padding:0 10px;display:grid;place-items:center}
-#play svg{width:18px;fill:currentColor}
+#play{color:var(--ink);padding:0 10px;display:grid;place-items:center}#play svg{width:18px;fill:currentColor}
 input[type=range]{appearance:none;height:44px;margin:0;background:none;cursor:pointer}
 input::-webkit-slider-runnable-track{height:2px;background:linear-gradient(90deg,var(--ink) var(--at,0%),#33363c var(--at,0%))}
 input::-moz-range-track{height:2px;background:linear-gradient(90deg,var(--ink) var(--at,0%),#33363c var(--at,0%))}
 input::-webkit-slider-thumb{appearance:none;width:12px;height:12px;margin-top:-5px;border-radius:50%;background:var(--ink);border:0}
 input::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--ink);border:0}
-#seek{flex:1;margin-right:12px}label{color:var(--dim)}#speed{width:72px}#normal{min-width:54px;padding:0 6px 0 4px;text-align:left}
-#drive{flex:1 0 100%;order:-1;justify-content:center}#drive button{flex:none}#drive[hidden],#drive [hidden]{display:none}footer:has(#drive:not([hidden])){flex-wrap:wrap}
-#much{flex:0 1 420px;margin:0 10px}#level{color:var(--dim);min-width:124px;white-space:nowrap}
-#credit{font-size:13px;color:#777b84;white-space:nowrap;padding-right:10px}
-#credit a{color:inherit;text-decoration:none}#credit a:hover{text-decoration:underline}
+#seek{flex:1;margin-right:12px}#speed{width:72px}#normal{min-width:54px;padding:0 6px 0 4px;text-align:left}
+#drive{flex:1 0 100%;order:-1;justify-content:center}#drive button{flex:none}#drive[hidden],#drive [hidden]{display:none}
+#much{flex:0 1 420px;margin:0 10px}#level{color:var(--dim);min-width:124px;white-space:nowrap;font-size:15px}
+/* These are well known enough to be only a picture. */
+:is(#random,#front,#sound,#link,#help){font-size:0;width:38px;padding:0;display:grid;place-items:center}:is(#front,#link)[hidden]{display:none}
+:is(#random,#front,#sound,#link,#help):before{content:"";margin-top:2px;width:19px;height:19px;background:currentColor;mask:var(--i) center/contain no-repeat}
+#front{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 6.500l3.200 9.500L12 14l-3.200 2z'/%3E%3C/svg%3E")}
+#random{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7h3.5c5 0 5.500 10 10.500 10H21M3 17h3.500c1.700 0 2.900-1.200 3.800-2.700M13.700 9.700C14.600 8.200 15.500 7 17 7H21M18 4l3 3-3 3M18 14l3 3-3 3'/%3E%3C/svg%3E")}
+#sound{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18.300 6.500a8 8 0 0 1 0 11'/%3E%3C/svg%3E")}
+#sound[aria-pressed=false]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5'/%3E%3C/svg%3E")}
+#link{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 14a4.500 4.500 0 0 0 6.500 0l3-3A4.600 4.600 0 0 0 13 4.500l-1 1M14 10a4.500 4.500 0 0 0-6.500 0l-3 3A4.600 4.600 0 0 0 11 19.500l1-1'/%3E%3C/svg%3E")}
+#link.done{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.500' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.500l4.500 4.500L19 7.500'/%3E%3C/svg%3E")}
+#help{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5.500M12 7.500v.1'/%3E%3C/svg%3E")}
 
-@media(max-width:1840px){.race .view header{flex-direction:column;align-items:flex-start;gap:0;padding-bottom:8px}.race .view select,.race .info{height:38px}
-  .race .stats{gap:12px;font-size:14px;width:100%}.race .stats .checked{min-width:0;order:-2}.race .stats .route,.race .live{order:-1}.race .perf{margin-left:auto}.race .routes{justify-content:flex-start}}
-@media(max-width:1340px){.race .stats em{display:none}}
-@media(max-width:900px){.stats em{display:none}.stats .checked{min-width:0}}
-@media(max-width:1700px){footer{flex-wrap:wrap;gap:0 6px;padding-bottom:4px}.when{order:1;flex:1 0 60%;margin-left:-10px}.when:before,.page:before{display:none}.page{margin-left:auto}#credit{order:2;padding-bottom:2px}}
-@media(max-width:880px){footer button{padding:0 7px}footer div{gap:2px}}
+/* While a search runs, the controls step aside, and a thin line along the bottom shows how far it is. */
+main:after{content:"";position:absolute;left:0;bottom:0;height:2px;width:100%;transform-origin:0 0;transform:scaleX(var(--done,0));background:var(--c);opacity:0;transition:opacity .45s;pointer-events:none}
+main.aside footer{opacity:0;translate:0 14px;pointer-events:none}main.aside:after{opacity:.9}
+@media(prefers-reduced-motion:reduce){footer,main:after{transition:none}}
+
+@media(max-width:1180px){.race .about{left:12px;top:calc(100% - 20px)}}
 @media(max-width:760px){
-  footer{padding:0 8px calc(4px + env(safe-area-inset-bottom,0px))}footer div{gap:0;flex:1 0 100%;margin:0}footer button{font-size:15px;padding:0 7px}
-  .trip,.page{flex:0 0 auto}.trip #city{margin-left:8px}.page{margin-left:auto}.mode{order:1}.mode:before{display:none}.when{order:2;margin:0}#credit{order:3}label{font-size:15px;margin-right:7px}#speed{width:52px}#normal{min-width:42px;padding:0 0 0 6px}#credit{padding:0 8px 2px}
-  .view header{padding:0 16px;gap:10px}.stats{gap:12px;font-size:14px}
+  footer{bottom:calc(10px + env(safe-area-inset-bottom,0px));width:calc(100% - 20px);padding:2px 4px}footer div{gap:0}footer button{padding:0 7px}
+  .trip{flex:1 0 auto}.page{order:1}.mode{order:2;flex:1 0 100%}.mode:before{display:none}#seek{margin-right:8px}label{margin-right:7px}#speed{width:52px}#normal{min-width:42px;padding:0 0 0 6px}
+  .view header{padding:6px 28px 28px 16px;min-width:200px;font-size:14px}.routes,.box{font-size:14px}.stats .checked b{font-size:40px}
+  #drive{flex-wrap:wrap}#steady{margin:0}#steady:before{display:none}#drive:before{content:"";order:1;flex:0 0 100%}#level{order:2;padding-left:7px;min-width:108px}#much{order:3;flex:1}#day{order:4}
 }
-@media(max-width:760px){#drive{margin:0}#level{min-width:108px;font-size:15px}#much{flex:1}}
-@media(max-width:880px){#drive{flex-wrap:wrap}#steady{margin:0}#steady:before{display:none}#drive:before{content:"";order:1;flex:0 0 100%}#level{order:2;padding-left:7px}#much{order:3}#day{order:4}}
-@media(max-width:640px){.view header,.race .view header{flex-direction:column;align-items:flex-start;gap:0;padding-bottom:6px}.view select,.race .view select,.info,.race .info{height:36px}
-  .stats{width:100%}.stats .checked{min-width:0;order:-2}.stats .route,.live{order:-1}.perf{margin-left:auto}}
-@media(max-width:380px){footer button{padding:0 5px}}
-@media(max-width:350px){#normal{display:none}footer{padding-left:4px;padding-right:4px}footer button,.trip #city{font-size:14px;padding-left:4px;padding-right:4px}.trip #city{padding-right:18px;margin-left:3px}}
-@media(max-width:640px){.about{width:100%;padding:8px 12px 9px;font-size:14px}}
-@media(max-width:380px){.view header{padding:0 12px}.stats{gap:9px}}
-@media(max-width:760px) and (orientation:portrait){#views{grid-auto-flow:row;grid-auto-rows:minmax(0,1fr)}.view+.view{border-left:0}}
-@media(max-width:1399px){.timed .view header{flex-wrap:wrap;gap:0 16px;padding-bottom:9px}.timed:not(.race) .routes{order:2;width:100%;margin:0;justify-content:flex-end}}
-@media(max-width:1060px){.race .routes{flex-direction:column;gap:1px;min-height:38px;font-size:14px}.race .routes em{display:inline}}
-@media(max-width:640px){.timed .view header{flex-wrap:nowrap}.timed:not(.race) .routes{justify-content:flex-start}.routes{font-size:14px}}
-@media(max-width:480px){.routes{flex-direction:column;gap:1px;min-height:38px}}
-/* Where it is narrow, the length stands at the end of the first row, across from the algorithm. */
-@media(max-width:480px){.way{display:flex;gap:10px;position:absolute;right:16px;top:8px}}
-@media(max-width:1060px){.race .way{display:flex;gap:10px;position:absolute;right:16px;top:9px}}@media(max-width:380px){.way,.race .way{right:12px;gap:8px}}
-@media(max-width:760px) and (orientation:landscape){.race .way{right:10px;gap:6px}.race .info{width:32px}}
-/* The performance numbers wait in a small window, or stand in the top bar once Performance was clicked. */
-.perf{position:relative}.more{position:relative;height:auto;padding:0}.more[aria-expanded=true]{color:var(--ink)}.more:before{content:"";position:absolute;inset:-12px -10px}
-.box{display:none;position:absolute;z-index:3;right:-8px;top:calc(100% + 18px);width:196px;padding:9px 14px;background:var(--bg);border:1px solid var(--line);border-radius:8px;font-size:15px;line-height:1.75}
-.box>span{display:flex;justify-content:space-between}.box span span{color:var(--ink)}.box span span:empty:after{content:"\2013"}.more[aria-expanded=true]+.box{display:block}
-.timed.race .box{top:calc(100% + 48px)}@media(max-width:1399px){.timed .box{top:calc(100% + 48px)}}@media(max-width:480px){.timed .box{top:calc(100% + 64px)}}@media(max-width:1060px){.timed.race .box{top:calc(100% + 64px)}}   /* below the rows with both routes */
-@media(hover:hover) and (pointer:fine){#main:not(.pinned) .perf:hover .box{display:block}}
-#main.pinned .live{display:none}
-/* In the top bar they stand just before the word, or in a row of their own where that is too narrow. */
-#main.pinned .perf{display:contents}#main.pinned .perf:before{order:4}#main.pinned .more{order:6}
-#main.pinned .box{display:flex;order:5;position:static;width:auto;gap:18px;padding:0;border:0;background:none;font-size:inherit;line-height:inherit}#main.pinned .box>span{gap:6px}#main.pinned .box span span{color:inherit}
-/* The stats stand in three groups too: the route, the junctions, and the performance. */
-@media(min-width:641px){.stats .route:before,.stats .perf:before{content:"";display:inline-block;width:1px;height:14px;margin-right:18px;vertical-align:-2px;background:#33363c}.timed.race .route:before{display:none}#main.pinned .perf:before{margin:3px 0 0}}
-@media(max-width:1399px){.timed .stats .route:before{display:none}}
-@media(max-width:1840px){.race .stats .route:before,.race .stats .perf:before{display:none}.race .length:not(:empty):before{content:"";display:inline-block;width:1px;height:13px;margin-right:12px;vertical-align:-2px;background:#33363c}}
-@media(max-width:1060px){.race .length:not(:empty):before{display:none}}
-@media(min-width:641px) and (max-width:1239px){#main.pinned:not(.race) .stats{flex:1 1 0}}
-@media(max-width:1239px){.pinned .stats{flex-wrap:wrap;justify-content:flex-end;row-gap:3px;padding:9px 0}#main.pinned .box{order:7;flex:0 0 100%;justify-content:flex-end}#main.pinned .perf:before{order:5}}
-@media(max-width:1679px){.timed.pinned .view header{flex-wrap:wrap;gap:0 16px;padding-bottom:9px}.timed.pinned:not(.race) .routes{order:2;width:100%;margin:0;justify-content:flex-end}.timed.pinned:not(.race) .stats .route:before{display:none}}
-@media(max-width:640px){.timed.pinned .view header{flex-wrap:nowrap}.timed.pinned:not(.race) .routes{justify-content:flex-start}}
-.race.pinned .stats{flex-wrap:wrap;justify-content:flex-end;row-gap:3px;padding:9px 0}#main.race.pinned .box{order:7;flex:0 0 100%;justify-content:flex-end}#main.race.pinned .perf:before{order:5}
-@media(max-width:1840px){.race.pinned .stats{justify-content:flex-start;padding:0 0 4px}#main.race.pinned .box{justify-content:flex-start}#main.pinned.race .more{margin-left:auto}}
-@media(max-width:640px){.pinned .stats{justify-content:flex-start;padding:0 0 4px}#main.pinned .box{justify-content:flex-start;gap:14px}#main.pinned .more{margin-left:auto}}
+@media(max-width:560px){.about{left:12px;top:calc(100% - 20px);width:min(290px,calc(100vw - 24px))}}
+@media(max-width:380px){footer button{padding:0 5px;font-size:14.5px}:is(#random,#front,#sound,#link,#help){width:34px}}
+@media(max-width:350px){#normal{display:none}footer button,select#city{font-size:14px;padding-left:4px}}
+@media(max-height:480px){.view header{line-height:1.4;padding-top:4px}.stats .checked b{font-size:36px}.way,.routes,.live{margin-top:3px}.perf{margin-top:1px}}
+/* On a phone held upright a race puts one map above the other. There the numbers and the controls stand beside the maps. */
+.stack{background:var(--bg)}.stack #views{position:relative;grid-auto-flow:row;grid-auto-rows:minmax(0,1fr)}.stack .view+.view{border-left:0}
+.stack .view header{position:relative;width:auto;padding:2px 16px 7px;display:flex;flex-flow:row wrap;gap:0 12px;background:var(--bg);line-height:1.4}.stack .pick{flex:1 0 100%}.stack .view select,.stack .info{height:34px}
+.stack .stats .checked b{display:inline;font-size:inherit;letter-spacing:0;margin:0;line-height:inherit}.stack .stats .checked{color:var(--ink)}.stack .stats em{display:none}.stack .stats .checked,.stack .route,.stack .live,.stack .perf{margin:0}
+.stack .stats .checked{order:1}.stack .route,.stack .live{order:2}.stack .perf{order:3;margin-left:auto}.stack .way{position:absolute;right:16px;top:10px;margin:0}.stack .routes{order:4;flex:1 0 100%;margin:0;min-height:39px}.timed.stack .routes{display:flex}
+.stack .area{height:auto;flex:1}.stack .box{left:auto;right:-8px;top:calc(100% + 10px)}.stack.pinned .perf{display:contents}.stack.pinned .more{order:3;margin-left:auto}#main.stack.pinned .box{order:5;flex:1 0 100%;display:flex;gap:14px;width:auto}.stack.pinned .box>span{gap:6px}
+.stack .about{left:12px;top:calc(100% + 6px)}.stack footer{position:relative;bottom:auto;margin:8px auto calc(10px + env(safe-area-inset-bottom,0px))}
