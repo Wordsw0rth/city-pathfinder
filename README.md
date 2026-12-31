@@ -23,6 +23,7 @@ A change, such as a new goal or another algorithm, clears the map until you pres
 - **Sound** plays quiet notes that build up as the search gets closer to the goal.
 - **Copy link** keeps the city, both ends, the algorithms, any closed roads, and the driving time and traffic settings.
 - **Random** picks a new trip. The bar beside Play goes back and forth through the search.
+- **Space** plays and pauses, whichever button you clicked last.
 - The small *i* beside an algorithm says in a few words how it works. In a race, both can stay open.
 - Drag the map to move it, and scroll or pinch to zoom.
 

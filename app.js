@@ -290,7 +290,9 @@ for (const [id, v] of [["steady", true], ["daily", false]]) $(id).onclick = () =
 $("colours").onclick = () => { jam.colours = !jam.colours; map.tint(jam.colours); dash(); dirty = true; };
 $("day").onclick = gears(() => { jam.day = 1 + jam.day % 999; }); $("much").oninput = (e) => { jam[jam.steady ? "level" : "hour"] = +e.target.value; drive(); }; $("much").onchange = rerun;
 $("close").onclick = () => setClosing(!closing); $("reopen").onclick = () => { if (!g) return; shut.clear(); changed(); };
-addEventListener("keydown", (e) => { if (e.ctrlKey || e.metaKey || !g) return; if (e.key === " " && !/^(BUTTON|SELECT)$/.test(document.activeElement?.tagName)) { e.preventDefault(); toggle(); } else if (/^Arrow(Left|Right)$/.test(e.key) && !e.defaultPrevented && !/^(INPUT|SELECT)$/.test(document.activeElement?.tagName)) next(e.key === "ArrowLeft"); else if (e.key === "+" || e.key === "=") zoom(1.4); else if (e.key === "-") zoom(1 / 1.4); });
+// Space plays and pauses, whatever was clicked last. A browser would press that button again, some when the key goes down and some when it comes up. Enter still presses it, and in the welcome window space does too.
+for (const kind of ["keydown", "keyup"]) addEventListener(kind, (e) => { if (e.key !== " " || e.ctrlKey || e.metaKey || e.altKey || document.activeElement === $("begin")) return; e.preventDefault(); if (kind === "keydown" && !e.repeat) toggle(); }, true);
+addEventListener("keydown", (e) => { if (e.ctrlKey || e.metaKey || !g) return; if (/^Arrow(Left|Right)$/.test(e.key) && !e.defaultPrevented && !/^(INPUT|SELECT)$/.test(document.activeElement?.tagName)) next(e.key === "ArrowLeft"); else if (e.key === "+" || e.key === "=") zoom(1.4); else if (e.key === "-") zoom(1 / 1.4); });
 
 for (const [id, n] of CITIES) $("city").add(new Option(n, id));
 $("city").onchange = (e) => { first = false; open(e.target.value); };

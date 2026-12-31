@@ -58,6 +58,14 @@ for (const alg of ["dijkstra", "dstar"]) {
 }
 await end(); await p.click("#auto"); ok("switching it on starts nothing by itself", (await lit("auto"))); for (const [n, f] of Object.entries(tries)) { await end(); await f(); await p.evaluate(() => window.pathfinder.step(.01)); d = await st(); ok(`with Auto-run, ${n} starts a search`, !d.hidden && d.playing && d.clock < .5); }
 await p.reload(); await p.waitForFunction(() => window.pathfinder?.state.ready); ok("the browser remembers it", (await lit("auto")) && (await st()).hidden); await p.click("#auto");
+// Space plays and pauses, and never presses the button that was clicked last.
+await p.setViewport({ width: 1300, height: 760 }); await ready("#stockholm-4000-9000-astar@h32d7"); await go(); await end();
+const look = () => p.evaluate(() => JSON.stringify([...document.querySelectorAll("footer button[aria-pressed],.info")].map((b) => [b.id, b.ariaPressed ?? b.ariaExpanded]).concat([document.getElementById("much").value, document.getElementById("speed").value, document.getElementById("city").value, location.hash])));
+for (const s of ["#colours", "#daily", "#day", "#traffic", "#traffic", "#fast", "#fast", "#auto", "#auto", "#close", "#close", "#sound", "#race", "#race", "#random", "#normal", "#step", ".info", "#much", "#speed", "#play"]) {
+  await p.click(s); await p.evaluate(() => window.pathfinder.step(.01)); const was = await look(), a = await st(); await p.keyboard.press("Space"); await p.evaluate(() => window.pathfinder.step(.01)); const b = await st(); await p.keyboard.press("Space"); const c = await st();
+  ok(`space after ${s} only plays and pauses`, (await look()) === was && a.playing !== b.playing | a.hidden | a.clock >= a.finish && b.playing !== c.playing, [a, b, c].map((v) => (v.playing ? "playing" : "still")).join(", "));
+}
+await p.focus("#colours"); { const was = await lit("colours"); await p.keyboard.press("Enter"); ok("Enter still presses a button", (await lit("colours")) !== was); }
 for (const w of [1500, 1410, 1300, 1000, 800, 700, 430, 390, 320]) for (const algs of ["landmarks", "greedy-vs-landmarks"]) {
   await p.setViewport({ width: w, height: 760 }); await ready(`#san-francisco-7332-982-${algs}@h32d7`); await go(); const tall = () => p.$$eval(".view header", (h) => h.map((e) => e.offsetHeight).join()), was = await tall(); await end(); const now = await tall();
   const out = await p.evaluate(() => { const see = (s, el = document) => [...el.querySelectorAll(s)].filter((e) => e.offsetParent), r = (e) => e.getBoundingClientRect(), side = see("footer button,footer input,footer select,footer output").filter((b) => r(b).right > innerWidth + .5 || r(b).left < 0).map((b) => b.id); if (document.getElementById("seek").offsetWidth < 50) side.push("tiny seek bar");
