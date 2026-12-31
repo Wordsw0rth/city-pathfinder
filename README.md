@@ -27,7 +27,7 @@ While a search runs, the controls step aside and a thin line at the bottom shows
 - **Fastest** counts driving time instead of distance. It is off until you switch it on, and is described [below](#driving-time-and-traffic).
 - **Sound** plays quiet notes that build up as the search gets closer to the goal.
 - **Copy link** keeps the city, both ends, the algorithms, any closed roads, and the driving time and traffic settings.
-- **Random** picks a new trip. The bar beside Play goes back and forth through the search.
+- **Random** picks a new trip. The bar beside Play goes back and forth through the search. With **Auto-run** on, the search plays on from where you let go.
 - **Space** plays and pauses, whichever button you clicked last.
 - The small *i* beside an algorithm says in a few words how it works. In a race, both can stay open.
 - Drag the map to move it, and scroll or pinch to zoom.

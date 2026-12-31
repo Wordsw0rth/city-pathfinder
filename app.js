@@ -342,7 +342,10 @@ $("race").onclick = () => setRace(!race); $("hills").onclick = () => setHills(!h
 function stack() { $("main").classList.toggle("stack", stacked()); } tall.onchange = () => { stack(); resize(); };
 function toggle() { if (!g) return; if (stepping && clock < finish) unstep(); if (hidden) show(true); else if (waiting) again(); else if (clock >= finish) patched() ? show(true) : begin(true); else playing = !playing; dirty = true; }
 $("play").onclick = toggle; $("auto").setAttribute("aria-pressed", auto); $("auto").onclick = () => { auto = !auto; $("auto").setAttribute("aria-pressed", auto); keep(); if (auto && (!playing || hidden || waiting || clock >= finish)) toggle(); };   // on, it starts the search too; off, whatever runs goes on
-$("seek").addEventListener("input", (e) => { if (!g || hidden) return; unstep(); playing = false; clock = e.target.value / 1000 * finish; for (const v of shown()) { v.found = clock >= v.time; v.ripples = []; } playing = clock >= finish && !still.matches; dirty = true; });
+let sought = false;            // the timeline is being dragged
+$("seek").addEventListener("input", (e) => { if (!g || hidden) return; unstep(); sought = true; playing = false; clock = e.target.value / 1000 * finish; for (const v of shown()) { v.found = clock >= v.time; v.ripples = []; } playing = clock >= finish && !still.matches; dirty = true; });
+// Let go of it, and with Auto-run on the search plays on from there. Not "change" alone: moving the slider from here can keep it from firing.
+for (const e of ["pointerup", "pointercancel", "touchend", "keyup", "change"]) addEventListener(e, () => { if (!sought) return; sought = false; if (auto && !hidden && !waiting && clock < finish && !still.matches) playing = dirty = true; }, true);
 // Browsers allow sound only after a click, tap or key, so it starts with the first one.
 let ctx = null; const wake = () => { if (!loud || !window.AudioContext) return; if (!ctx) { ctx = new AudioContext(); sound = createSound(ctx); } if (ctx.state === "suspended") ctx.resume(); };
 for (const e of ["pointerup", "keydown"]) addEventListener(e, wake);
