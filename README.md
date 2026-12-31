@@ -12,7 +12,7 @@ Pick a city and an algorithm, then drag the ring (start) and the diamond (goal) 
 
 A change, such as a new goal or another algorithm, clears the map until you press Play again. Switch on **Auto-run** beside Play, and the search starts, and starts anew after every change. Switching it off lets a running search go on. Your browser remembers which one you chose.
 
-The top bar shows the length of the route, the time the search took, the junctions taken (those along the route) and the junctions explored. Efficiency compares the last two: 100% would be exploring nothing but the shortest route.
+The top bar shows the length of the route, the junctions taken (those along the route) and the junctions explored. While a search runs, the bar shows its queue too. **Performance** has the rest: the time the search took, the longest its queue got, and its efficiency, where 100% would be exploring nothing but the shortest route. Point at it to see them, or click it to keep them in the top bar. On a phone, tap it, and tap anywhere else to close it.
 
 ## What you can do
 

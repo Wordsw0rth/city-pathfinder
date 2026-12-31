@@ -26,8 +26,8 @@ main{height:100%;position:relative;display:flex;flex-direction:column}
 .about{position:absolute;left:12px;top:calc(100% + 8px);width:290px;max-width:calc(100% - 24px);padding:10px 14px 11px;background:var(--bg);border:1px solid var(--line);border-radius:8px;font-size:15px;line-height:1.4}
 .about p+p{margin-top:5px;color:var(--c)}
 .stats{min-height:20px;display:flex;gap:18px;color:var(--dim);font-size:15px;white-space:nowrap}
-.stats span:empty{display:none}
-.stats .length,.stats .route,.stats .checked{color:var(--ink)}
+.way{display:contents}.way span:empty{display:none}.stats .perf{order:4}
+.stats .length,.stats .ratio,.stats .route,.stats .checked{color:var(--ink)}
 .stats .checked{min-width:176px;text-align:right}.stats b{font-weight:inherit}em{font-style:normal}
 /* The two routes, by name. They have their own row where the bar is too narrow, and the row is there from the start, so the map doesn't jump when a route is found. */
 .routes{display:none;gap:22px;min-height:20px;font-size:15px;white-space:nowrap;color:var(--dim)}.timed .routes{display:flex}.routes span[hidden]{display:none}
@@ -65,12 +65,10 @@ input::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(
 #credit{font-size:13px;color:#777b84;white-space:nowrap;padding-right:10px}
 #credit a{color:inherit;text-decoration:none}#credit a:hover{text-decoration:underline}
 
-@media(max-width:2000px){.race .route{display:none}}
-@media(max-width:1480px){.race .view header{flex-direction:column;align-items:flex-start;gap:0;padding-bottom:8px}.race .view select,.race .info{height:38px}
-  .race .stats{gap:12px;font-size:14px;flex-direction:row-reverse}.race .stats .checked{min-width:0}}
-@media(max-width:1480px){.race .queue{display:none}}
-@media(max-width:1060px){.race em,.race .time{display:none}}
-@media(max-width:1100px){.route{display:none}}
+@media(max-width:1840px){.race .view header{flex-direction:column;align-items:flex-start;gap:0;padding-bottom:8px}.race .view select,.race .info{height:38px}
+  .race .stats{gap:12px;font-size:14px;width:100%}.race .stats .checked{min-width:0;order:-2}.race .stats .route,.race .live{order:-1}.race .perf{margin-left:auto}.race .routes{justify-content:flex-start}}
+@media(max-width:1340px){.race .stats em{display:none}}
+@media(max-width:900px){.stats em{display:none}.stats .checked{min-width:0}}
 @media(max-width:1700px){footer{flex-wrap:wrap;gap:0 6px;padding-bottom:4px}.when{order:1;flex:1 0 60%;margin-left:-10px}.when:before,.page:before{display:none}.page{margin-left:auto}#credit{order:2;padding-bottom:2px}}
 @media(max-width:880px){footer button{padding:0 7px}footer div{gap:2px}}
 @media(max-width:760px){
@@ -81,25 +79,39 @@ input::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(
 @media(max-width:760px){#drive{margin:0}#level{min-width:108px;font-size:15px}#much{flex:1}}
 @media(max-width:880px){#drive{flex-wrap:wrap}#steady{margin:0}#steady:before{display:none}#drive:before{content:"";order:1;flex:0 0 100%}#level{order:2;padding-left:7px}#much{order:3}#day{order:4}}
 @media(max-width:640px){.view header,.race .view header{flex-direction:column;align-items:flex-start;gap:0;padding-bottom:6px}.view select,.race .view select,.info,.race .info{height:36px}
-  .stats{flex-direction:row-reverse}.stats .checked{min-width:0}}
-@media(max-width:760px){.queue{display:none}}
-@media(max-width:430px){.stats em,.time{display:none}}
+  .stats{width:100%}.stats .checked{min-width:0;order:-2}.stats .route,.live{order:-1}.perf{margin-left:auto}}
 @media(max-width:380px){footer button{padding:0 5px}}
 @media(max-width:350px){#normal{display:none}footer{padding-left:4px;padding-right:4px}footer button,.trip #city{font-size:14px;padding-left:4px;padding-right:4px}.trip #city{padding-right:18px;margin-left:3px}}
 @media(max-width:640px){.about{width:100%;padding:8px 12px 9px;font-size:14px}}
 @media(max-width:380px){.view header{padding:0 12px}.stats{gap:9px}}
-@media(max-width:760px) and (orientation:landscape){.race .stats .length{display:none}}
 @media(max-width:760px) and (orientation:portrait){#views{grid-auto-flow:row;grid-auto-rows:minmax(0,1fr)}.view+.view{border-left:0}}
-@media(max-width:1599px){.timed .view header{flex-wrap:wrap;gap:0 16px;padding-bottom:9px}.timed:not(.race) .routes{order:2;width:100%;margin:0;justify-content:flex-end}}
+@media(max-width:1399px){.timed .view header{flex-wrap:wrap;gap:0 16px;padding-bottom:9px}.timed:not(.race) .routes{order:2;width:100%;margin:0;justify-content:flex-end}}
 @media(max-width:1060px){.race .routes{flex-direction:column;gap:1px;min-height:38px;font-size:14px}.race .routes em{display:inline}}
 @media(max-width:640px){.timed .view header{flex-wrap:nowrap}.timed:not(.race) .routes{justify-content:flex-start}.routes{font-size:14px}}
 @media(max-width:480px){.routes{flex-direction:column;gap:1px;min-height:38px}}
-@media(max-width:1480px){.race .routes{justify-content:flex-start}}
-/* On a phone the length stands at the end of the first row, across from the algorithm. */
-@media(max-width:480px){#main:not(.race) .stats .length{position:absolute;right:16px;top:8px}}
-@media(max-width:380px){.race .stats{gap:7px;font-size:13px}}
-/* The stats stand in three groups too: the route, how the search performed, and the junctions. In a race on smaller screens they run the other way. */
-@media(min-width:641px){.stats .time:before,.stats .route:before{content:"";display:inline-block;width:1px;height:14px;margin-right:18px;vertical-align:-2px;background:#33363c}.timed.race .time:before{display:none}}
-@media(max-width:1599px){.timed .stats .time:before{display:none}}
-@media(max-width:1480px){.race .stats .time:before{display:none}}
-@media(min-width:1061px) and (max-width:1480px){.race .stats .efficient:before,.race .stats .ratio:before{content:"";display:inline-block;width:1px;height:13px;margin-right:12px;vertical-align:-2px;background:#33363c}}
+/* Where it is narrow, the length stands at the end of the first row, across from the algorithm. */
+@media(max-width:480px){.way{display:flex;gap:10px;position:absolute;right:16px;top:8px}}
+@media(max-width:1060px){.race .way{display:flex;gap:10px;position:absolute;right:16px;top:9px}}@media(max-width:380px){.way,.race .way{right:12px;gap:8px}}
+@media(max-width:760px) and (orientation:landscape){.race .way{right:10px;gap:6px}.race .info{width:32px}}
+/* The performance numbers wait in a small window, or stand in the top bar once Performance was clicked. */
+.perf{position:relative}.more{position:relative;height:auto;padding:0}.more[aria-expanded=true]{color:var(--ink)}.more:before{content:"";position:absolute;inset:-12px -10px}
+.box{display:none;position:absolute;z-index:3;right:-8px;top:calc(100% + 18px);width:196px;padding:9px 14px;background:var(--bg);border:1px solid var(--line);border-radius:8px;font-size:15px;line-height:1.75}
+.box>span{display:flex;justify-content:space-between}.box span span{color:var(--ink)}.box span span:empty:after{content:"\2013"}.more[aria-expanded=true]+.box{display:block}
+.timed.race .box{top:calc(100% + 48px)}@media(max-width:1399px){.timed .box{top:calc(100% + 48px)}}@media(max-width:480px){.timed .box{top:calc(100% + 64px)}}@media(max-width:1060px){.timed.race .box{top:calc(100% + 64px)}}   /* below the rows with both routes */
+@media(hover:hover) and (pointer:fine){#main:not(.pinned) .perf:hover .box{display:block}}
+#main.pinned .live{display:none}
+/* In the top bar they stand just before the word, or in a row of their own where that is too narrow. */
+#main.pinned .perf{display:contents}#main.pinned .perf:before{order:4}#main.pinned .more{order:6}
+#main.pinned .box{display:flex;order:5;position:static;width:auto;gap:18px;padding:0;border:0;background:none;font-size:inherit;line-height:inherit}#main.pinned .box>span{gap:6px}#main.pinned .box span span{color:inherit}
+/* The stats stand in three groups too: the route, the junctions, and the performance. */
+@media(min-width:641px){.stats .route:before,.stats .perf:before{content:"";display:inline-block;width:1px;height:14px;margin-right:18px;vertical-align:-2px;background:#33363c}.timed.race .route:before{display:none}#main.pinned .perf:before{margin:3px 0 0}}
+@media(max-width:1399px){.timed .stats .route:before{display:none}}
+@media(max-width:1840px){.race .stats .route:before,.race .stats .perf:before{display:none}.race .length:not(:empty):before{content:"";display:inline-block;width:1px;height:13px;margin-right:12px;vertical-align:-2px;background:#33363c}}
+@media(max-width:1060px){.race .length:not(:empty):before{display:none}}
+@media(min-width:641px) and (max-width:1239px){#main.pinned:not(.race) .stats{flex:1 1 0}}
+@media(max-width:1239px){.pinned .stats{flex-wrap:wrap;justify-content:flex-end;row-gap:3px;padding:9px 0}#main.pinned .box{order:7;flex:0 0 100%;justify-content:flex-end}#main.pinned .perf:before{order:5}}
+@media(max-width:1679px){.timed.pinned .view header{flex-wrap:wrap;gap:0 16px;padding-bottom:9px}.timed.pinned:not(.race) .routes{order:2;width:100%;margin:0;justify-content:flex-end}.timed.pinned:not(.race) .stats .route:before{display:none}}
+@media(max-width:640px){.timed.pinned .view header{flex-wrap:nowrap}.timed.pinned:not(.race) .routes{justify-content:flex-start}}
+.race.pinned .stats{flex-wrap:wrap;justify-content:flex-end;row-gap:3px;padding:9px 0}#main.race.pinned .box{order:7;flex:0 0 100%;justify-content:flex-end}#main.race.pinned .perf:before{order:5}
+@media(max-width:1840px){.race.pinned .stats{justify-content:flex-start;padding:0 0 4px}#main.race.pinned .box{justify-content:flex-start}#main.pinned.race .more{margin-left:auto}}
+@media(max-width:640px){.pinned .stats{justify-content:flex-start;padding:0 0 4px}#main.pinned .box{justify-content:flex-start;gap:14px}#main.pinned .more{margin-left:auto}}
