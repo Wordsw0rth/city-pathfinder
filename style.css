@@ -31,7 +31,7 @@ main{height:100%;position:relative;display:flex;flex-direction:column}
 /* The two routes, by name. They have their own row where the bar is too narrow, and the row is there from the start, so the map doesn't jump when a route is found. */
 .routes{display:none;gap:22px;min-height:20px;font-size:15px;white-space:nowrap;color:var(--dim)}.timed .routes{display:flex}.routes span[hidden]{display:none}
 .routes b{font-weight:inherit}.routes u{text-decoration:none;color:var(--ink)}.routes i{display:inline-block;width:20px;height:3px;border-radius:2px;margin-right:9px;vertical-align:4px;background:#9ea6b3}.routes .mine i{background:#fff;box-shadow:0 0 5px 1px var(--c)}
-.timed:not(.race) .stats{order:1;margin-left:auto}.timed.race .view header{flex-wrap:wrap;gap:0 16px;padding-bottom:9px}.race .routes{order:1;width:100%}
+.timed:not(.race) .stats{order:1}.timed:not(.race) .routes{margin-left:auto}.timed.race .view header{flex-wrap:wrap;gap:0 16px;padding-bottom:9px}.race .routes{order:1;width:100%;justify-content:flex-end}
 .area{flex:1;position:relative;overflow:hidden;touch-action:none;cursor:pointer}
 .area.drag{cursor:grabbing}.closing .area{cursor:crosshair}
 .now{position:absolute;left:-9px;top:-9px;width:18px;height:18px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 2px var(--bg),0 0 14px 3px var(--c);pointer-events:none}.now[hidden]{display:none}
@@ -84,7 +84,8 @@ input::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(
 @media(max-width:380px){.view header{padding:0 12px}.stats{gap:9px}}
 @media(max-width:760px) and (orientation:landscape){.race .stats .length{display:none}}
 @media(max-width:760px) and (orientation:portrait){#views{grid-auto-flow:row;grid-auto-rows:minmax(0,1fr)}.view+.view{border-left:0}}
-@media(max-width:1439px){.timed .view header{flex-wrap:wrap;gap:0 16px;padding-bottom:9px}.timed:not(.race) .routes{order:2;width:100%}}
+@media(max-width:1439px){.timed .view header{flex-wrap:wrap;gap:0 16px;padding-bottom:9px}.timed:not(.race) .routes{order:2;width:100%;margin:0;justify-content:flex-end}}
 @media(max-width:1060px){.race .routes{flex-direction:column;gap:1px;min-height:38px;font-size:14px}.race .routes em{display:inline}}
-@media(max-width:640px){.timed .view header{flex-wrap:nowrap}.timed:not(.race) .stats{margin:0}.routes{font-size:14px}}
+@media(max-width:640px){.timed .view header{flex-wrap:nowrap}.timed:not(.race) .routes{justify-content:flex-start}.routes{font-size:14px}}
 @media(max-width:480px){.routes{flex-direction:column;gap:1px;min-height:38px}}
+@media(max-width:1480px){.race .routes{justify-content:flex-start}}
